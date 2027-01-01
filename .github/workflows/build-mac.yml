@@ -3,7 +3,7 @@
 # 原作：https://github.com/achimala/superdream ，原作者 Anshu Chimala
 # 放到你自己的公开仓库，路径必须是 .github/workflows/build-mac.yml
 #
-# 分两段：build 编译、启动测试、存下结果，draft 打包成发布页草稿。
+# 分三段：build 编译，test 在两个系统版本上实际启动并截图，draft 打包成发布页草稿。
 # 编译进度会缓存，出错后重跑只补没做完的部分。
 name: Build Mac app
 
@@ -24,10 +24,11 @@ permissions:
 
 jobs:
   build:
-    # 移植版要用 macOS 26 的开发工具，不能用 xcode-27 那台
-    runs-on: macos-26
+    # 和移植作者一样，用新版命令行工具里的编译器，配 macOS 26 的 SDK
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
       APP_NAME: ${{ inputs.app_name }}
       BUNDLE_ID: io.github.${{ github.repository_owner }}.handheld.mac
     steps:
@@ -42,8 +43,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .local
-          key: mac-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: mac-${{ inputs.ref }}-
+          key: mac27-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mac27-${{ inputs.ref }}-
 
       - name: 换成自己的名字，附上许可证
         run: |
@@ -91,7 +92,7 @@ jobs:
       - name: 编译
         run: |
           set -eu
-          xcode-select -p
+          ls /Library/Developer/CommandLineTools/SDKs
           xcrun swiftc --version
           command -v cmake || brew install cmake
           ./setup mac --output "$RUNNER_TEMP/app/MuzhiHandheld.app"
@@ -101,14 +102,37 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .local
-          key: mac-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: mac27-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # 移植版的着色器是在编译机上临时编的，可能只认编译机那个系统版本。
+      # 这里用正式的着色器编译器按 macOS 15 重编一遍，老一点的系统也能用
+      - name: 按 macOS 15 重编着色器
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+        run: |
+          set -eu
+          app="$RUNNER_TEMP/app/MuzhiHandheld.app"
+          lib="$app/Contents/Resources/default.metallib"
+          new="$RUNNER_TEMP/default.metallib"
+          echo "before:"; xxd -l 32 "$lib"
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          if xcrun --sdk macosx metal -target air64-apple-ios18.0-macabi \
+              -isysroot "$(xcrun --sdk macosx --show-sdk-path)" -std=metal3.2 -ffast-math \
+              -o "$new" .local/maccatalyst/shaders/merged.metal 2> "$RUNNER_TEMP/metal.log"; then
+            echo "after:"; xxd -l 32 "$new"
+            cp "$new" "$lib"
+            codesign --force --sign - --options runtime --entitlements ios/Mac/App.entitlements "$app"
+          else
+            grep -m 20 "error:" "$RUNNER_TEMP/metal.log" || tail -20 "$RUNNER_TEMP/metal.log"
+            echo "::warning::shader rebuild failed, keeping the library made on this machine"
+          fi
 
       - name: 检查并打包
         run: |
           set -eu
           app="$RUNNER_TEMP/app/MuzhiHandheld.app"
           out="$RUNNER_TEMP/out"
-          mkdir -p "$out" "$RUNNER_TEMP/pack"
+          mkdir -p "$out" "$RUNNER_TEMP/pack" "$RUNNER_TEMP/demo"
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/MuzhiHandheld")" = arm64
           for key in CFBundleDisplayName CFBundleIdentifier LSMinimumSystemVersion CFBundleShortVersionString; do
@@ -124,6 +148,7 @@ jobs:
           cp "$RUNNER_TEMP/commit.txt" "$out/"
           ./setup sample
           (cd .local/sample.*/ && zip -q "$out/sunseed-demo.zip" Sunseed.gba Garden.prismpack LICENSE)
+          (cd .local/sample.*/game/Library && zip -qr "$RUNNER_TEMP/demo/demo-data.zip" "Application Support")
           ls -lh "$out"
 
       - name: 上传编译结果
@@ -134,22 +159,54 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # 先打开正式版看能不能启动，再用示例游戏 Sunseed 看 3D 画面，全程截图
+      - name: 上传测试用的示例数据
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-demo-data
+          path: ${{ runner.temp }}/demo/
+          if-no-files-found: error
+          retention-days: 7
+
+  # 在 macOS 15 和 26 上各实际启动一次：先开正式版，再用示例游戏 Sunseed 看 3D 画面
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: 取回 App
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-built
+          path: built
+
+      - name: 取回示例数据
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-demo-data
+          path: demo
+
       - name: 启动测试
-        continue-on-error: true
-        timeout-minutes: 8
         run: |
           set -u
-          app="$RUNNER_TEMP/app/MuzhiHandheld.app"
+          sw_vers
           shots="$RUNNER_TEMP/shots"
-          mkdir -p "$shots"
+          mkdir -p "$shots" release
+          ditto -x -k built/muzhi-handheld-mac.zip release
+          app="$(find "$PWD/release" -maxdepth 1 -name '*.app' | head -1)"
+          codesign --verify --strict --deep "$app" || exit 1
           shot() { screencapture -x "$shots/$1.png" || echo "no screenshot $1"; }
-          alive() { if pgrep -x MuzhiHandheld >/dev/null; then echo "RESULT $1: running"; else echo "RESULT $1: NOT running"; fi; }
+          alive() { if pgrep -x MuzhiHandheld >/dev/null; then echo "RESULT $1: running"; else echo "RESULT $1: NOT running"; return 1; fi; }
           key() { osascript -e "tell application \"System Events\" to key code $1" || echo "no key access"; }
+          front() { osascript -e 'tell application "System Events" to set frontmost of process "MuzhiHandheld" to true' || true; }
+          launched=0
 
           open -n "$app"
           sleep 25
-          alive sandboxed-launch
+          alive sandboxed-launch && launched=1
           shot 1-library
           pkill -x MuzhiHandheld
           sleep 3
@@ -158,13 +215,12 @@ jobs:
           test_app="$RUNNER_TEMP/test/MuzhiHandheld.app"
           ditto "$app" "$test_app"
           codesign --force --sign - "$test_app"
-          support="$HOME/Library/Application Support"
-          cp -R .local/sample.*/game/Library/Application\ Support/. "$support/"
+          unzip -qo demo/demo-data.zip -d "$HOME/Library"
           open -n "$test_app"
           sleep 20
           alive demo-library
+          front
           shot 2-demo-library
-          osascript -e 'tell application "System Events" to set frontmost of process "MuzhiHandheld" to true' || true
           key 36
           sleep 15
           alive demo-playing
@@ -176,7 +232,8 @@ jobs:
           alive demo-after-input
           shot 4-demo-after-input
           pkill -x MuzhiHandheld
-          find "$HOME/Library/Logs/DiagnosticReports" -iname '*MuzhiHandheld*' -print -exec head -c 3000 {} \;
+          find "$HOME/Library/Logs/DiagnosticReports" -iname '*MuzhiHandheld*' -print -exec head -c 4000 {} \;
+          test "$launched" = 1
 
       - name: 拼接截图
         if: ${{ !cancelled() }}
@@ -185,7 +242,7 @@ jobs:
           set -eu
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" -q install pillow
-          "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/shots" "$RUNNER_TEMP/mac-launch-test.png" <<'PY'
+          "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/shots" "$RUNNER_TEMP/launch-test-${{ matrix.os }}.png" <<'PY'
           import pathlib, sys
           from PIL import Image
           files = sorted(pathlib.Path(sys.argv[1]).glob("*.png"))
@@ -204,13 +261,13 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/mac-launch-test.png
+          path: ${{ runner.temp }}/launch-test-${{ matrix.os }}.png
           archive: false
           if-no-files-found: ignore
           retention-days: 7
 
   draft:
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
