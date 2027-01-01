@@ -303,7 +303,7 @@ jobs:
           1. 需要 Apple 芯片的 Mac，macOS 15 以上。
           2. 下载 muzhi-handheld-mac.zip，解压后把${APP_NAME}拖进应用程序文件夹。
           3. 这个 App 没有苹果的付费签名，第一次打开会被系统拦住。到系统设置的隐私与安全性，在页面下方点仍要打开。
-          4. 包里没有游戏，点加号导入你自己合法持有的英文版 .gba。
+          4. 包里没有游戏，点加号导入你自己合法持有的 .gba。绿宝石的 3D 只支持没改过的英文版（revision 0），汉化版开不了 3D。
           5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家目前是占位模型。
 
           没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点 Import from Files 选 Garden.prismpack，最后点 Play Enhanced。
