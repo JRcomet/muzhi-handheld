@@ -1,0 +1,160 @@
+# 在 GitHub 的云端 Mac 上编译一个可以公开发布的 .ipa
+# 源码：https://github.com/achimala/superdream ，原作者 Anshu Chimala
+# 放到你自己的公开仓库，路径必须是 .github/workflows/build-ipa.yml
+#
+# 原作者对公开发布的要求：用自己的名字、图标和包名，只能非商用，附上许可证和源码。
+# 这个脚本会照着做，最后生成一个发布页草稿。草稿只有你能看到，要你自己点发布。
+name: Build IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 手机桌面上显示的名字，不能带 superdream
+        required: true
+        default: 牧之掌机
+      ref:
+        description: 用原作者哪个版本的源码，想要最新修复就填 main
+        required: true
+        default: 75a489d1a09e9a377fee0a4e2d03c88d2d4a58b1
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      # 原作者指定 Xcode 27.2，这台云端 Mac 默认是 27.1，所以在这里指定
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      APP_NAME: ${{ inputs.app_name }}
+      BUNDLE_ID: io.github.${{ github.repository_owner }}.handheld
+    steps:
+      - name: 下载源码
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: achimala/superdream
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: 准备编译工具
+        run: |
+          set -eu
+          xcodebuild -version
+          command -v cmake || brew install cmake
+          command -v xcodegen || brew install xcodegen
+          xcrun --sdk iphoneos metal --version || xcodebuild -downloadComponent MetalToolchain
+
+      - name: 生成工程，换成自己的名字和图标
+        run: ./setup phone --independent --name "$APP_NAME" --bundle-id "$BUNDLE_ID"
+
+      - name: 编译 iPhone 版，不签名
+        run: |
+          set -eu
+          xcodebuild -project ios/superdream.xcodeproj -scheme superdream \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DD" \
+            COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build
+
+      # 原作者自带的原创小游戏，没有 ROM 也能先看 3D 效果。这一步失败不影响安装包
+      - name: 生成示例游戏 Sunseed
+        continue-on-error: true
+        run: |
+          set -eu
+          ./setup sample
+          mkdir -p "$RUNNER_TEMP/out/assets"
+          cd .local/sample.*/
+          zip -q "$RUNNER_TEMP/out/assets/sunseed-demo.zip" Sunseed.gba Garden.prismpack LICENSE
+
+      - name: 打包安装包、许可证和源码
+        run: |
+          set -eu
+          app="$RUNNER_TEMP/DD/Build/Products/Release-iphoneos/superdream.app"
+          out="$RUNNER_TEMP/out"
+          commit=$(git rev-parse HEAD)
+          test -f "$app/Info.plist"
+          mkdir -p "$out/assets" "$app/Licenses" "$RUNNER_TEMP/ipa/Payload"
+
+          cp LICENSE LICENSING.md THIRD_PARTY_NOTICES.md DEPENDENCY_NOTICES.md "$app/Licenses/"
+          cp LICENSES/*.txt notices/*.txt "$app/Licenses/"
+          cat > "$app/Licenses/NOTICE.txt" <<EOF
+          $APP_NAME
+
+          Built from https://github.com/achimala/superdream at commit $commit
+          Changes: app name, icon, bundle identifier and this Licenses folder. No source files were modified.
+          Build script: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/.github/workflows/build-ipa.yml
+
+          Required Notice: Copyright 2026 Anshu Chimala and the superdream enhancement contributors. Licensed under PolyForm Noncommercial 1.0.0.
+          https://polyformproject.org/licenses/noncommercial/1.0.0
+
+          Noncommercial use only. Unofficial build, not affiliated with or endorsed by the superdream author or Nintendo.
+          No game ROM is included.
+          EOF
+
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$out/assets/muzhi-handheld.ipa" Payload)
+
+          # 许可证要求安装包和对应的源码、依赖放在一起
+          git archive --format=zip -o "$out/assets/source-superdream.zip" HEAD -- . ':(exclude)branding'
+          cp .local/core.tgz "$out/assets/source-mgba.tgz"
+          cp .local/draco/draco-*.tgz "$out/assets/source-draco.tgz"
+
+          cat > "$out/notes.md" <<EOF
+          iPhone 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
+
+          用 [superdream](https://github.com/achimala/superdream) 的源码编译，原作者 Anshu Chimala，版本 $commit。改动只有名字、图标和包名，源码没动。这是非官方版本。
+
+          ## 怎么装
+
+          1. 手机要 iOS 18 以上。
+          2. 下载 muzhi-handheld.ipa，用 Sideloadly 或 AltStore，配合你自己的 Apple ID 签名安装。
+          3. 免费 Apple ID 装的 App 7 天到期，到期重装一次。
+          4. 包里没有游戏，请导入你自己合法持有的英文版 .gba。没有的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
+          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。
+
+          ## 实测
+
+          机型、系统版本、结果：发布前在这里填真实测试结果
+
+          ## 许可
+
+          只能非商用，不能收费。绿宝石 3D 部分是 PolyForm Noncommercial 1.0.0，画质包是 CC BY-NC 4.0，其余见 .ipa 里的 Licenses 文件夹。对应的源码和依赖都在下面的附件里。
+
+          English: Unofficial, noncommercial build of superdream by Anshu Chimala. Renamed, source unchanged. Unsigned, iOS 18+. No ROM included.
+          EOF
+          ls -lh "$out/assets"
+
+      - name: 保存文件
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 3
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 取回文件
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+
+      - name: 生成发布页草稿
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_NAME: ${{ inputs.app_name }}
+        run: |
+          set -eu
+          cd release/assets
+          shasum -a 256 -- * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt .
+          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" --repo "$GITHUB_REPOSITORY" \
+            --draft --prerelease --title "$APP_NAME build $GITHUB_RUN_NUMBER" \
+            --notes-file ../notes.md ./*
