@@ -1,0 +1,315 @@
+diff --git a/ios/Console/AppSettings.swift b/ios/Console/AppSettings.swift
+index c4f1b8f..f4846ab 100644
+--- a/ios/Console/AppSettings.swift
++++ b/ios/Console/AppSettings.swift
+@@ -111,6 +111,9 @@ private struct AppSettings: View {
+             )
+           }
+         }
++        #if targetEnvironment(macCatalyst)
++          KeyRows()
++        #endif
+         Section(ConsoleBrand.title) {
+           if let installed = updates.installed {
+             LabeledContent("Version", value: installed.description)
+@@ -132,3 +135,124 @@ private struct AppSettings: View {
+     }
+   }
+ }
++
++#if targetEnvironment(macCatalyst)
++  /// The keys for a game. Click one, then press the key that should replace it.
++  private struct KeyRows: View {
++    private struct Slot: Equatable {
++      let action: MacInput.Action
++      /// Nothing here means the slot adds another key.
++      let key: UIKeyboardHIDUsage?
++    }
++    @State private var keys = MacInput.keys
++    @State private var editing: Slot?
++
++    var body: some View {
++      Section {
++        ForEach(MacInput.Action.allCases, id: \.self) { action in
++          let row = keys[action] ?? []
++          HStack(spacing: 8) {
++            Text(title(action))
++            Spacer(minLength: 12)
++            if let slot = editing, slot.action == action, let key = slot.key {
++              Button(say("删除", "Remove"), role: .destructive) {
++                MacInput.remove(key, from: action)
++                finish()
++              }
++              .buttonStyle(.borderless)
++            }
++            ForEach(row, id: \.rawValue) { chip(Slot(action: action, key: $0)) }
++            if row.count < MacInput.room { chip(Slot(action: action, key: nil)) }
++          }
++        }
++        Button(say("恢复默认键位", "Restore default keys")) {
++          MacInput.restore()
++          finish()
++        }
++      } header: {
++        Text(say("键盘", "Keyboard"))
++      } footer: {
++        Text(
++          say(
++            "点一个键，再按键盘上的新键，就换掉它。点 + 可以多加一个键。Esc 固定用来回到游戏库，改键时按它是取消。",
++            "Click a key, then press the new one to replace it. Click + to add another. Esc always opens the library, and cancels here."
++          ))
++      }
++    }
++
++    private func chip(_ slot: Slot) -> some View {
++      let waiting = editing == slot
++      let name = slot.key.map { MacInput.name($0) } ?? "+"
++      return Button {
++        editing = waiting ? nil : slot
++      } label: {
++        Text(waiting ? say("按新键…", "Press a key…") : name)
++          .font(.system(.callout, design: .rounded).weight(.medium))
++          .frame(minWidth: 30, minHeight: 22)
++      }
++      .buttonStyle(.bordered)
++      .tint(waiting ? .orange : .gray)
++      .accessibilityLabel("\(title(slot.action)) \(name)")
++      .background { if waiting { KeyCatcher { take($0) } } }
++    }
++
++    private func take(_ key: UIKeyboardHIDUsage) {
++      guard let slot = editing else { return }
++      if key == .keyboardEscape { return finish() }
++      guard MacInput.canAssign(key) else { return }
++      MacInput.assign(key, to: slot.action, replacing: slot.key)
++      finish()
++    }
++
++    private func finish() {
++      keys = MacInput.keys
++      editing = nil
++    }
++
++    private func title(_ action: MacInput.Action) -> String {
++      switch action {
++      case .up: return say("上", "Up")
++      case .down: return say("下", "Down")
++      case .left: return say("左", "Left")
++      case .right: return say("右", "Right")
++      case .a: return say("A 键", "A")
++      case .b: return say("B 键", "B")
++      case .l: return say("L 键", "L")
++      case .r: return say("R 键", "R")
++      case .start: return "Start"
++      case .select: return "Select"
++      case .view: return say("切换 3D 和原版", "3D or original")
++      }
++    }
++
++    private func say(_ chinese: String, _ english: String) -> String {
++      Locale.preferredLanguages.first?.hasPrefix("zh") == true ? chinese : english
++    }
++  }
++
++  /// Takes the keyboard while a slot waits for its key.
++  private struct KeyCatcher: UIViewRepresentable {
++    let caught: (UIKeyboardHIDUsage) -> Void
++
++    func makeUIView(context: Context) -> Receiver { Receiver() }
++    func updateUIView(_ view: Receiver, context: Context) { view.caught = caught }
++
++    final class Receiver: UIView {
++      var caught: ((UIKeyboardHIDUsage) -> Void)?
++      override var canBecomeFirstResponder: Bool { true }
++      override func didMoveToWindow() {
++        super.didMoveToWindow()
++        // The row is still changing. Ask once it has settled.
++        DispatchQueue.main.async { [weak self] in
++          if self?.window != nil { _ = self?.becomeFirstResponder() }
++        }
++      }
++      override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
++        guard let key = presses.compactMap(\.key).first else {
++          return super.pressesBegan(presses, with: event)
++        }
++        caught?(key.keyCode)
++      }
++    }
++  }
++#endif
+diff --git a/ios/Platform/Host/MacInput.swift b/ios/Platform/Host/MacInput.swift
+index 0c048a4..26a8ce3 100644
+--- a/ios/Platform/Host/MacInput.swift
++++ b/ios/Platform/Host/MacInput.swift
+@@ -16,24 +16,140 @@
+       static let r: Int32 = 256, l: Int32 = 512
+       static let pad: Int32 = 240
+     }
+-    private static let bindings: [UIKeyboardHIDUsage: Int32] = [
+-      .keyboardUpArrow: Button.up, .keyboardDownArrow: Button.down,
+-      .keyboardLeftArrow: Button.left, .keyboardRightArrow: Button.right,
+-      .keyboardW: Button.up, .keyboardS: Button.down,
+-      .keyboardA: Button.left, .keyboardD: Button.right,
+-      .keyboardX: Button.a, .keyboardSpacebar: Button.a,
+-      .keyboardZ: Button.b, .keyboardLeftShift: Button.b,
+-      .keyboardQ: Button.l, .keyboardE: Button.r,
+-      .keyboardReturnOrEnter: Button.start, .keyboardDeleteOrBackspace: Button.select,
+-      .keyboardRightShift: Button.select,
+-    ]
+-    private static let commands: [UIKeyboardHIDUsage: Command] = [
+-      .keyboardReturnOrEnter: .confirm, .keyboardSpacebar: .confirm, .keyboardX: .confirm,
+-      .keyboardEscape: .back, .keyboardLeftArrow: .left, .keyboardA: .left,
+-      .keyboardRightArrow: .right, .keyboardD: .right,
+-      .keyboardM: .menu, .keyboardTab: .view,
++
++    /// What a key can do. The player chooses the keys in Settings.
++    enum Action: String, CaseIterable, Sendable {
++      case up, down, left, right, a, b, l, r, start, select, view
++
++      fileprivate var bit: Int32 {
++        switch self {
++        case .up: return Button.up
++        case .down: return Button.down
++        case .left: return Button.left
++        case .right: return Button.right
++        case .a: return Button.a
++        case .b: return Button.b
++        case .l: return Button.l
++        case .r: return Button.r
++        case .start: return Button.start
++        case .select: return Button.select
++        case .view: return 0
++        }
++      }
++
++      fileprivate var standard: [UIKeyboardHIDUsage] {
++        switch self {
++        case .up: return [.keyboardUpArrow, .keyboardW]
++        case .down: return [.keyboardDownArrow, .keyboardS]
++        case .left: return [.keyboardLeftArrow, .keyboardA]
++        case .right: return [.keyboardRightArrow, .keyboardD]
++        case .a: return [.keyboardX, .keyboardJ, .keyboardSpacebar]
++        case .b: return [.keyboardZ, .keyboardK, .keyboardLeftShift]
++        case .l: return [.keyboardQ, .keyboardU]
++        case .r: return [.keyboardE, .keyboardI]
++        case .start: return [.keyboardReturnOrEnter]
++        case .select: return [.keyboardDeleteOrBackspace, .keyboard5, .keyboardRightShift]
++        case .view: return [.keyboardTab]
++        }
++      }
++    }
++    /// An action has room for this many keys.
++    static let room = 3
++    private static let saved = "MacInput.keys"
++
++    private(set) static var keys: [Action: [UIKeyboardHIDUsage]] = load() {
++      didSet {
++        let plain = Dictionary(uniqueKeysWithValues: keys.map { ($0.key.rawValue, $0.value.map(\.rawValue)) })
++        UserDefaults.standard.set(plain, forKey: saved)
++        release()
++      }
++    }
++
++    private static func load() -> [Action: [UIKeyboardHIDUsage]] {
++      let plain = UserDefaults.standard.dictionary(forKey: saved) as? [String: [Int]]
++      return Dictionary(
++        uniqueKeysWithValues: Action.allCases.map { action in
++          let own = plain?[action.rawValue]?.compactMap { UIKeyboardHIDUsage(rawValue: $0) }
++          return (action, own ?? action.standard)
++        })
++    }
++
++    /// Esc always leads out of a game. Command and Control belong to the menu bar.
++    static func canAssign(_ key: UIKeyboardHIDUsage) -> Bool {
++      let taken: [UIKeyboardHIDUsage] = [
++        .keyboardEscape, .keyboardCapsLock, .keyboardLeftGUI, .keyboardRightGUI,
++        .keyboardLeftControl, .keyboardRightControl,
++      ]
++      return key.rawValue >= UIKeyboardHIDUsage.keyboardA.rawValue && !taken.contains(key)
++    }
++
++    /// A key has one job. Giving it a new one takes it from the old one.
++    static func assign(
++      _ key: UIKeyboardHIDUsage, to action: Action, replacing old: UIKeyboardHIDUsage? = nil
++    ) {
++      guard canAssign(key) else { return }
++      var row = (keys[action] ?? []).filter { $0 != key || $0 == old }
++      if let old, let place = row.firstIndex(of: old) { row[place] = key } else { row.append(key) }
++      var next = keys.mapValues { $0.filter { $0 != key } }
++      next[action] = Array(row.prefix(room))
++      keys = next
++    }
++
++    static func remove(_ key: UIKeyboardHIDUsage, from action: Action) {
++      var next = keys
++      next[action]?.removeAll { $0 == key }
++      keys = next
++    }
++
++    static func restore() {
++      keys = Dictionary(uniqueKeysWithValues: Action.allCases.map { ($0, $0.standard) })
++    }
++
++    static func name(_ key: UIKeyboardHIDUsage) -> String {
++      let code = key.rawValue
++      switch code {
++      case 0x04...0x1D: return String(UnicodeScalar(UInt8(65 + code - 0x04)))
++      case 0x1E...0x26: return String(code - 0x1D)
++      case 0x27: return "0"
++      case 0x3A...0x45: return "F\(code - 0x39)"
++      case 0x59...0x61: return "Num \(code - 0x58)"
++      default: return names[code] ?? "#\(code)"
++      }
++    }
++    private static let names: [Int: String] = [
++      0x28: "Return", 0x2A: "Delete", 0x2B: "Tab", 0x2C: "Space", 0x2D: "-", 0x2E: "=",
++      0x2F: "[", 0x30: "]", 0x31: "\\", 0x33: ";", 0x34: "'", 0x35: "`", 0x36: ",", 0x37: ".",
++      0x38: "/", 0x49: "Insert", 0x4A: "Home", 0x4B: "Page Up", 0x4C: "Forward Delete",
++      0x4D: "End", 0x4E: "Page Down", 0x4F: "→", 0x50: "←", 0x51: "↓", 0x52: "↑",
++      0x54: "Num /", 0x55: "Num *", 0x56: "Num -", 0x57: "Num +", 0x58: "Num Enter",
++      0x62: "Num 0", 0x63: "Num .", 0xE1: "Left Shift", 0xE2: "Left Option",
++      0xE5: "Right Shift", 0xE6: "Right Option",
+     ]
+ 
++    private static func action(for key: UIKeyboardHIDUsage) -> Action? {
++      Action.allCases.first { keys[$0]?.contains(key) == true }
++    }
++
++    /// In the library a few keys always work, whatever the player chose.
++    private static func command(for key: UIKeyboardHIDUsage, _ action: Action?) -> Command? {
++      if key == .keyboardEscape { return .back }
++      if playing { return action == .view ? .view : nil }
++      switch key {
++      case .keyboardReturnOrEnter: return .confirm
++      case .keyboardLeftArrow: return .left
++      case .keyboardRightArrow: return .right
++      case .keyboardM: return .menu
++      default: break
++      }
++      switch action {
++      case .a: return .confirm
++      case .left: return .left
++      case .right: return .right
++      case .view: return .view
++      default: return nil
++      }
++    }
++
+     /// One physical control. Two keys for the same button stay independent.
+     private enum Control: Hashable { case key(UIKeyboardHIDUsage), pad(String) }
+     private static var down = [Control: Int32]()
+@@ -178,10 +294,12 @@
+       presses.filter { press in
+         guard let key = press.key else { return true }
+         let code = key.keyCode
+-        guard bindings[code] != nil || commands[code] != nil else { return true }
++        let use = action(for: code)
++        let order = command(for: code, use)
++        guard use != nil || order != nil || down[.key(code)] != nil else { return true }
+         // Command-Q and similar belong to the menu bar.
+         if isDown, !key.modifierFlags.isDisjoint(with: [.command, .control]) { return true }
+-        change(.key(code), bindings[code] ?? 0, commands[code], isDown)
++        change(.key(code), use?.bit ?? 0, order, isDown)
+         return false
+       }
+     }
