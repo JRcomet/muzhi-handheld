@@ -1,0 +1,272 @@
+# 在 GitHub 的云端 Mac 上编译 Mac 版，最后生成一个发布页草稿，要你自己点发布
+# 源码：https://github.com/huseinzol05/superdream-mac ，Mac 移植作者 huseinzol05
+# 原作：https://github.com/achimala/superdream ，原作者 Anshu Chimala
+# 放到你自己的公开仓库，路径必须是 .github/workflows/build-mac.yml
+#
+# 分两段：build 编译、启动测试、存下结果，draft 打包成发布页草稿。
+# 编译进度会缓存，出错后重跑只补没做完的部分。
+name: Build Mac app
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: App 显示的名字，不能带 superdream
+        required: true
+        default: 牧之掌机
+      ref:
+        description: 用 Mac 移植版哪个版本的源码
+        required: true
+        default: 69c68b7a20fecafb697f5f7338928248fa132fa4
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # 移植版要用 macOS 26 的开发工具，不能用 xcode-27 那台
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      APP_NAME: ${{ inputs.app_name }}
+      BUNDLE_ID: io.github.${{ github.repository_owner }}.handheld.mac
+    steps:
+      - name: 下载源码
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: huseinzol05/superdream-mac
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: 恢复上次的编译进度
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .local
+          key: mac-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mac-${{ inputs.ref }}-
+
+      - name: 换成自己的名字，附上许可证
+        run: |
+          set -eu
+          git rev-parse HEAD > "$RUNNER_TEMP/commit.txt"
+          cp notices/*.txt LICENSES/
+          python3 - "$(cat "$RUNNER_TEMP/commit.txt")" <<'PY'
+          import json, os, pathlib, re, sys
+
+          name, bundle, commit = os.environ["APP_NAME"], os.environ["BUNDLE_ID"], sys.argv[1]
+          assert 1 <= len(name) <= 30 and "superdream" not in name.lower()
+          assert all(c.isalnum() or c in " .-_" for c in name)
+          assert re.fullmatch(r"[A-Za-z][A-Za-z0-9.-]+", bundle)
+          path = pathlib.Path("ios/Mac/build.py")
+          text = path.read_text(encoding="utf-8")
+
+          def swap(old, new):
+              global text
+              assert text.count(old) == 1, (old, text.count(old))
+              text = text.replace(old, new)
+
+          swap('NAME = "Moonshell"', 'NAME = "MuzhiHandheld"\nTITLE = ' + json.dumps(name))
+          swap('BUNDLE_ID = "io.github.huseinzol05.moonshell"', f'BUNDLE_ID = "{bundle}"')
+          for key in ("CFBundleDisplayName", "CFBundleName", "ConsoleTitle"):
+              swap(f'"{key}": NAME,', f'"{key}": TITLE,')
+          path.write_text(text, encoding="utf-8")
+
+          repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
+          pathlib.Path("LICENSES/NOTICE.txt").write_text(f"""{name} for Mac
+
+          Built from https://github.com/huseinzol05/superdream-mac at commit {commit}
+          Mac port by huseinzol05. Original superdream by Anshu Chimala, https://github.com/achimala/superdream
+          Changes: app name, bundle identifier and added notice files.
+          Build script: https://github.com/{repo}/blob/{sha}/.github/workflows/build-mac.yml
+
+          Required Notice: Copyright 2026 Anshu Chimala and the superdream enhancement contributors. Licensed under PolyForm Noncommercial 1.0.0.
+          https://polyformproject.org/licenses/noncommercial/1.0.0
+
+          Noncommercial use only. Unofficial build, not affiliated with or endorsed by the superdream author, the Mac port author or Nintendo.
+          No game ROM is included.
+          """, encoding="utf-8")
+          PY
+          git diff --stat
+
+      - name: 编译
+        run: |
+          set -eu
+          xcode-select -p
+          xcrun swiftc --version
+          command -v cmake || brew install cmake
+          ./setup mac --output "$RUNNER_TEMP/app/MuzhiHandheld.app"
+
+      - name: 存下编译进度
+        if: ${{ always() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .local
+          key: mac-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: 检查并打包
+        run: |
+          set -eu
+          app="$RUNNER_TEMP/app/MuzhiHandheld.app"
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out" "$RUNNER_TEMP/pack"
+          codesign --verify --strict --deep "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/MuzhiHandheld")" = arm64
+          for key in CFBundleDisplayName CFBundleIdentifier LSMinimumSystemVersion CFBundleShortVersionString; do
+            echo "$key = $(plutil -extract "$key" raw "$app/Contents/Info.plist")"
+          done
+          test -z "$(find "$app" -iname '*.gba' -o -iname '*.gbc' -o -iname '*.glb' -o -iname '*.sav')"
+          du -sh "$app"
+          ditto "$app" "$RUNNER_TEMP/pack/${APP_NAME}.app"
+          (cd "$RUNNER_TEMP/pack" && ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "$out/muzhi-handheld-mac.zip")
+          git archive --format=zip -o "$out/source-superdream-mac.zip" HEAD -- . ':(exclude)branding'
+          cp .local/core.tgz "$out/source-mgba.tgz"
+          cp .local/draco/draco-*.tgz "$out/source-draco.tgz"
+          cp "$RUNNER_TEMP/commit.txt" "$out/"
+          ./setup sample
+          (cd .local/sample.*/ && zip -q "$out/sunseed-demo.zip" Sunseed.gba Garden.prismpack LICENSE)
+          ls -lh "$out"
+
+      - name: 上传编译结果
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-built
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 7
+
+      # 先打开正式版看能不能启动，再用示例游戏 Sunseed 看 3D 画面，全程截图
+      - name: 启动测试
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          set -u
+          app="$RUNNER_TEMP/app/MuzhiHandheld.app"
+          shots="$RUNNER_TEMP/shots"
+          mkdir -p "$shots"
+          shot() { screencapture -x "$shots/$1.png" || echo "no screenshot $1"; }
+          alive() { if pgrep -x MuzhiHandheld >/dev/null; then echo "RESULT $1: running"; else echo "RESULT $1: NOT running"; fi; }
+          key() { osascript -e "tell application \"System Events\" to key code $1" || echo "no key access"; }
+
+          open -n "$app"
+          sleep 25
+          alive sandboxed-launch
+          shot 1-library
+          pkill -x MuzhiHandheld
+          sleep 3
+
+          # 测试用的副本去掉沙盒，好直接放进示例游戏。正式版不受影响
+          test_app="$RUNNER_TEMP/test/MuzhiHandheld.app"
+          ditto "$app" "$test_app"
+          codesign --force --sign - "$test_app"
+          support="$HOME/Library/Application Support"
+          cp -R .local/sample.*/game/Library/Application\ Support/. "$support/"
+          open -n "$test_app"
+          sleep 20
+          alive demo-library
+          shot 2-demo-library
+          osascript -e 'tell application "System Events" to set frontmost of process "MuzhiHandheld" to true' || true
+          key 36
+          sleep 15
+          alive demo-playing
+          shot 3-demo-playing
+          key 36
+          sleep 4
+          key 124
+          sleep 4
+          alive demo-after-input
+          shot 4-demo-after-input
+          pkill -x MuzhiHandheld
+          find "$HOME/Library/Logs/DiagnosticReports" -iname '*MuzhiHandheld*' -print -exec head -c 3000 {} \;
+
+      - name: 拼接截图
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install pillow
+          "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/shots" "$RUNNER_TEMP/mac-launch-test.png" <<'PY'
+          import pathlib, sys
+          from PIL import Image
+          files = sorted(pathlib.Path(sys.argv[1]).glob("*.png"))
+          pictures = [Image.open(f).convert("RGB") for f in files]
+          for p in pictures:
+              p.thumbnail((960, 720))
+          w, h = max(p.width for p in pictures), max(p.height for p in pictures)
+          sheet = Image.new("RGB", (w * 2, h * ((len(pictures) + 1) // 2)))
+          for i, p in enumerate(pictures):
+              sheet.paste(p, ((i % 2) * w, (i // 2) * h))
+          sheet.save(sys.argv[2])
+          PY
+
+      - name: 上传截图
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/mac-launch-test.png
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 7
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 取回编译结果
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-built
+          path: built
+
+      - name: 写发布说明
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+        run: |
+          set -eu
+          commit="$(cat built/commit.txt)"
+          mkdir assets
+          mv built/*.zip built/*.tgz assets/
+          cat > notes.md <<EOF
+          Mac 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
+
+          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} 。改动只有名字、包名和附带的许可证文件。这是非官方版本。
+
+          ## 怎么装
+
+          1. 需要 Apple 芯片的 Mac，macOS 15 以上。
+          2. 下载 muzhi-handheld-mac.zip，解压后把 ${APP_NAME} 拖进应用程序文件夹。
+          3. 这个 App 没有苹果的付费签名，第一次打开会被系统拦住。到系统设置的隐私与安全性，在页面下方点仍要打开。
+          4. 包里没有游戏，请导入你自己合法持有的英文版 .gba。没有的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
+          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。
+
+          ## 怎么玩
+
+          方向键或 WASD 移动，X 是 A 键，Z 是 B 键，回车是 Start。在绿宝石里按 Tab 切换 3D 和原版画面，按 Esc 回到游戏库。
+
+          ## 实测
+
+          机型、系统版本、结果：发布前在这里填真实测试结果
+
+          ## 许可
+
+          只能非商用，不能收费。绿宝石 3D 部分是 PolyForm Noncommercial 1.0.0，画质包是 CC BY-NC 4.0，其余见 App 包里的 Licenses 文件夹。对应的源码和依赖都在下面的附件里。
+
+          English: Unofficial, noncommercial Mac build of superdream. Original by Anshu Chimala, Mac port by huseinzol05. Renamed. Apple silicon, macOS 15+. No ROM included.
+          EOF
+          (cd assets && sha256sum -- * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt assets/
+          ls -lh assets
+
+      - name: 生成发布页草稿
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_NAME: ${{ inputs.app_name }}
+        run: |
+          set -eu
+          gh release create "mac-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" --repo "$GITHUB_REPOSITORY" \
+            --draft --prerelease --title "${APP_NAME} Mac 版 build ${GITHUB_RUN_NUMBER}" \
+            --notes-file notes.md assets/*
