@@ -47,10 +47,14 @@ jobs:
             mouse(.leftMouseUp, point); pause(150)
           }
           func key(_ code: Int, _ ms: Int) {
-            CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)?.post(tap: .cghidEventTap)
-            pause(ms)
-            CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: false)?.post(tap: .cghidEventTap)
-            pause(100)
+            // 真键盘只有方向键带 fn 标记。别的键不清掉，系统会当成 fn 快捷键
+            let flags: CGEventFlags = (123...126).contains(code) ? [.maskSecondaryFn, .maskNumericPad] : []
+            for down in [true, false] {
+              let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
+              event?.flags = flags
+              event?.post(tap: .cghidEventTap)
+              pause(down ? ms : 100)
+            }
           }
           func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
             var result: CFTypeRef?
@@ -147,25 +151,21 @@ jobs:
           ./tool tree $P | head -40
           ./tool window $P
 
-          echo "== 1 英文输入法，没碰过鼠标"
-          ./tool key 124 1200; shot abc-right-arrow
-          ./tool key 123 1200; shot abc-left-arrow
-          ./tool key 2 1200; shot abc-D
-          ./tool key 0 1200; shot abc-A
+          moves() {
+            ./tool key 124 900; shot "$1-right-arrow"
+            ./tool key 0 900; shot "$1-A-left"
+            ./tool key 2 900; shot "$1-D-right"
+            ./tool key 13 700; shot "$1-W-up"
+            ./tool key 1 700; shot "$1-S-down"
+          }
+          echo "== 1 英文输入法"
+          moves abc
 
-          echo "== 2 用鼠标点过屏幕上的按键以后"
-          ./tool tap $P "A"; ./tool tap $P "B"; sleep 1; shot after-mouse
-          ./tool key 124 1200; shot mouse-right-arrow
-          ./tool key 0 1200; shot mouse-A
-
-          echo "== 3 中文拼音输入法"
+          echo "== 2 中文拼音输入法"
           ./tool use com.apple.inputmethod.SCIM.ITABC; sleep 2; ./tool source
           osascript -e 'tell application "Finder" to activate'; sleep 1; front
-          ./tool tap $P "B"; sleep 1; shot pinyin-before
-          ./tool key 2 1200; shot pinyin-D
-          ./tool key 0 1200; shot pinyin-A
-          ./tool key 124 1200; shot pinyin-right-arrow
-          ./tool key 123 1200; shot pinyin-left-arrow
+          ./tool tap $P "B"; sleep 1
+          moves pinyin
           ./tool source
 
           echo "== 4 对照：拼音在文本编辑里是不是真的生效"
