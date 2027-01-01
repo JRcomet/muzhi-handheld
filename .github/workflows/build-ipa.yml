@@ -4,6 +4,9 @@
 #
 # 原作者对公开发布的要求：用自己的名字、图标和包名，只能非商用，附上许可证和源码。
 # 这个脚本会照着做，最后生成一个发布页草稿。草稿只有你能看到，要你自己点发布。
+#
+# 分两段：build 在 Mac 上编译并存下结果，draft 在 Linux 上打包。
+# 如果只有 draft 出错，点 Re-run failed jobs 就行，不用重新编译。
 name: Build IPA
 
 on:
@@ -57,33 +60,82 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DD" \
             COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build
 
-      # 原作者自带的原创小游戏，没有 ROM 也能先看 3D 效果。这一步失败不影响安装包
-      - name: 生成示例游戏 Sunseed
-        continue-on-error: true
+      - name: 存下编译结果
         run: |
           set -eu
+          built="$RUNNER_TEMP/built"
+          products="$RUNNER_TEMP/DD/Build/Products/Release-iphoneos"
+          mkdir -p "$built"
+          test -f "$products/superdream.app/Info.plist"
+          (cd "$products" && zip -qry "$built/app.zip" superdream.app)
+          ls -lh "$built"
+
+      # 许可证要求安装包和对应的源码、依赖放在一起
+      - name: 收集许可证、源码和示例游戏
+        run: |
+          set -eu
+          built="$RUNNER_TEMP/built"
+          git rev-parse HEAD > "$built/commit.txt"
+          zip -qj "$built/licenses.zip" LICENSE LICENSING.md THIRD_PARTY_NOTICES.md DEPENDENCY_NOTICES.md LICENSES/*.txt notices/*.txt
+          git archive --format=zip -o "$built/source-superdream.zip" HEAD -- . ':(exclude)branding'
+          cp .local/core.tgz "$built/source-mgba.tgz"
+          cp .local/draco/draco-*.tgz "$built/source-draco.tgz"
+          # 原作者自带的原创小游戏，没有 ROM 也能先看 3D 效果
           ./setup sample
-          mkdir -p "$RUNNER_TEMP/out/assets"
-          cd .local/sample.*/
-          zip -q "$RUNNER_TEMP/out/assets/sunseed-demo.zip" Sunseed.gba Garden.prismpack LICENSE
+          (cd .local/sample.*/ && zip -q "$built/sunseed-demo.zip" Sunseed.gba Garden.prismpack LICENSE)
+          ls -lh "$built"
 
-      - name: 打包安装包、许可证和源码
+      - name: 上传编译结果
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built
+          path: ${{ runner.temp }}/built/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: 取回编译结果
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: built
+
+      - name: 检查并打包 ipa
+        env:
+          APP_NAME: ${{ inputs.app_name }}
         run: |
           set -eu
-          app="$RUNNER_TEMP/DD/Build/Products/Release-iphoneos/superdream.app"
-          out="$RUNNER_TEMP/out"
-          commit=$(git rev-parse HEAD)
-          test -f "$app/Info.plist"
-          mkdir -p "$out/assets" "$app/Licenses" "$RUNNER_TEMP/ipa/Payload"
+          commit="$(cat built/commit.txt)"
+          mkdir -p Payload assets
+          unzip -q built/app.zip -d Payload
+          app=Payload/superdream.app
+          python3 - "$app" <<'PY'
+          import pathlib, plistlib, sys
+          app = pathlib.Path(sys.argv[1])
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          for key in ("CFBundleDisplayName", "CFBundleIdentifier", "MinimumOSVersion", "CFBundleShortVersionString"):
+              print(key, "=", info[key])
+          raw = (app / info["CFBundleExecutable"]).read_bytes()[:8]
+          assert raw == bytes.fromhex("cffaedfe0c000001"), "not an arm64 Mach-O"
+          assert not [p for p in app.rglob("*") if p.suffix.lower() in {".gba", ".gbc", ".gb", ".glb", ".sav"}]
+          print("arm64 ok, no ROM or model inside")
+          PY
 
-          cp LICENSE LICENSING.md THIRD_PARTY_NOTICES.md DEPENDENCY_NOTICES.md "$app/Licenses/"
-          cp LICENSES/*.txt notices/*.txt "$app/Licenses/"
+          mkdir "$app/Licenses"
+          unzip -q built/licenses.zip -d "$app/Licenses"
           cat > "$app/Licenses/NOTICE.txt" <<EOF
-          $APP_NAME
+          ${APP_NAME}
 
-          Built from https://github.com/achimala/superdream at commit $commit
+          Built from https://github.com/achimala/superdream at commit ${commit}
           Changes: app name, icon, bundle identifier and this Licenses folder. No source files were modified.
-          Build script: https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/.github/workflows/build-ipa.yml
+          Build script: https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/.github/workflows/build-ipa.yml
 
           Required Notice: Copyright 2026 Anshu Chimala and the superdream enhancement contributors. Licensed under PolyForm Noncommercial 1.0.0.
           https://polyformproject.org/licenses/noncommercial/1.0.0
@@ -91,24 +143,18 @@ jobs:
           Noncommercial use only. Unofficial build, not affiliated with or endorsed by the superdream author or Nintendo.
           No game ROM is included.
           EOF
+          zip -qry assets/muzhi-handheld.ipa Payload
 
-          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$out/assets/muzhi-handheld.ipa" Payload)
-
-          # 许可证要求安装包和对应的源码、依赖放在一起
-          git archive --format=zip -o "$out/assets/source-superdream.zip" HEAD -- . ':(exclude)branding'
-          cp .local/core.tgz "$out/assets/source-mgba.tgz"
-          cp .local/draco/draco-*.tgz "$out/assets/source-draco.tgz"
-
-          cat > "$out/notes.md" <<EOF
+          mv built/source-*.* built/sunseed-demo.zip assets/
+          cat > notes.md <<EOF
           iPhone 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
 
-          用 [superdream](https://github.com/achimala/superdream) 的源码编译，原作者 Anshu Chimala，版本 $commit。改动只有名字、图标和包名，源码没动。这是非官方版本。
+          用 [superdream](https://github.com/achimala/superdream) 的源码编译，原作者 Anshu Chimala，版本 ${commit} 。改动只有名字、图标和包名，源码没动。这是非官方版本。
 
           ## 怎么装
 
           1. 手机要 iOS 18 以上。
-          2. 下载 muzhi-handheld.ipa，用 Sideloadly 或 AltStore，配合你自己的 Apple ID 签名安装。
+          2. 下载 muzhi-handheld.ipa，在电脑上用 [iloader](https://github.com/nab138/iloader/releases) 2.4.8 或更新版本，配合你自己的 Apple ID 签名安装。
           3. 免费 Apple ID 装的 App 7 天到期，到期重装一次。
           4. 包里没有游戏，请导入你自己合法持有的英文版 .gba。没有的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
           5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。
@@ -123,28 +169,9 @@ jobs:
 
           English: Unofficial, noncommercial build of superdream by Anshu Chimala. Renamed, source unchanged. Unsigned, iOS 18+. No ROM included.
           EOF
-          ls -lh "$out/assets"
-
-      - name: 保存文件
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-files
-          path: ${{ runner.temp }}/out/
-          if-no-files-found: error
-          retention-days: 3
-
-  draft:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: 取回文件
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-files
-          path: release
+          (cd assets && sha256sum -- * > ../SHA256SUMS.txt)
+          mv SHA256SUMS.txt assets/
+          ls -lh assets
 
       - name: 生成发布页草稿
         env:
@@ -152,9 +179,6 @@ jobs:
           APP_NAME: ${{ inputs.app_name }}
         run: |
           set -eu
-          cd release/assets
-          shasum -a 256 -- * > ../SHA256SUMS.txt
-          mv ../SHA256SUMS.txt .
-          gh release create "build-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" --repo "$GITHUB_REPOSITORY" \
-            --draft --prerelease --title "$APP_NAME build $GITHUB_RUN_NUMBER" \
-            --notes-file ../notes.md ./*
+          gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" --repo "$GITHUB_REPOSITORY" \
+            --draft --prerelease --title "${APP_NAME} build ${GITHUB_RUN_NUMBER}" \
+            --notes-file notes.md assets/*
