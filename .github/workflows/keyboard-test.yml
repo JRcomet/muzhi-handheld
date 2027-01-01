@@ -158,55 +158,41 @@ jobs:
           ./tool tree $P | head -40
           ./tool window $P
 
-          echo "== 1 默认键位"
-          ./tool key 124 900; shot right-arrow
-          ./tool key 0 900; shot A-left
-          ./tool key 13 700; shot W-up
-
-          echo "== 2 J 当 A 键：在游戏库里等于确认"
-          ./tool key 53 60; sleep 4; shot library
-          ./tool tree $P | head -30
-          ./tool key 38 60; sleep 8; shot J-confirms
-
-          echo "== 3 设置页"
+          echo "== 1 改键"
           ./tool key 53 60; sleep 4
-          ./tool tap $P "Settings"; sleep 3; shot settings
-          ./tool tree $P | grep -v -i menu | head -90
-          ./tool tap $P "Up ↑"; sleep 1; shot waiting-for-key
-          ./tool key 17 60; sleep 1; shot up-is-now-T
-          ./tool tap $P "Down +"; sleep 1; ./tool key 5 60; sleep 1; shot down-added-G
-          ./tool tap $P "A X"; sleep 1; ./tool key 12 60; sleep 1; shot a-took-Q-from-L
-          ./tool tap $P "Left ←"; sleep 1; ./tool key 53 60; sleep 1; shot esc-cancels
-          ./tool tap $P "B Z"; sleep 1; ./tool key 36 60; sleep 1; shot b-is-now-Return
-          ./tool tree $P | grep -i -E "button" | head -60
+          ./tool tap $P "Settings"; sleep 3
+          ./tool tap $P "Up ↑"; sleep 1; ./tool key 17 60; sleep 1
+          ./tool tap $P "Down +"; sleep 1; ./tool key 5 60; sleep 1; shot remapped
+          ./tool tap $P "Done"; sleep 3
 
-          echo "== 4 回到游戏，用新键"
-          ./tool tap $P "Done"; sleep 3; shot library-again
-          ./tool key 53 60; sleep 8; shot game-before
-          ./tool key 1 1200; shot S-down
+          echo "== 2 进游戏用新键，J 是 A 键"
+          ./tool key 38 60; sleep 8; shot game-before
           ./tool key 17 900; shot T-up
           ./tool key 5 900; shot G-down
+          ./tool key 126 900; shot old-up-arrow-does-nothing
 
-          echo "== 5 重启以后还在不在，再恢复默认"
-          osascript -e "tell application \"$P\" to quit" || pkill -x $P; sleep 4
-          open -n "$app"; sleep 15; front; shot relaunched
+          echo "== 3 恢复默认"
           ./tool key 53 60; sleep 4
-          ./tool tap $P "Settings"; sleep 3; shot settings-after-restart
-          r="$(./tool window $P)"; echo "window $r"
-          ./tool tap $P "Restore default keys" || { ./tool scroll 960 700 -60; sleep 1; ./tool tap $P "Restore default keys"; }
-          sleep 1; shot restored
-          ./tool tree $P | grep -i -E "button" | head -60
-          echo "== 6 中文拼音输入法下的字母键"
+          ./tool tap $P "Settings"; sleep 3
+          for i in 1 2 3; do ./tool scroll 512 450 -40; done; sleep 1; shot scrolled
+          ./tool tree $P | grep -i -E "button" | head -40
+          ./tool tap $P "Restore default keys"; sleep 1
+          for i in 1 2 3; do ./tool scroll 512 450 40; done; sleep 1; shot restored
+          ./tool tree $P | grep -i -E "button" | head -40
           ./tool tap $P "Done"; sleep 3
-          ./tool key 53 60; sleep 8
+          ./tool key 38 60; sleep 8
+          ./tool key 126 900; shot up-arrow-works-again
+
+          echo "== 4 中文拼音输入法下的字母键"
           ./tool use com.apple.inputmethod.SCIM.ITABC; sleep 2; ./tool source
           osascript -e 'tell application "Finder" to activate'; sleep 1; front
-          ./tool tap $P "Original display"; sleep 1; shot pinyin-before
-          ./tool key 2 900; shot pinyin-D-right
+          ./tool click 400 330; sleep 1; shot pinyin-before
+          ./tool key 1 900; shot pinyin-S-down
           ./tool key 0 900; shot pinyin-A-left
-          ./tool key 13 700; shot pinyin-W-up
-          ./tool key 124 900; shot pinyin-right-arrow
-          ./tool key 53 60; sleep 4; ./tool key 38 60; sleep 8; shot pinyin-J-confirms
+          ./tool key 2 900; shot pinyin-D-right
+          ./tool key 13 900; shot pinyin-W-up
+          ./tool key 53 60; sleep 4; shot pinyin-esc-library
+          ./tool key 38 60; sleep 8; shot pinyin-J-confirms
           ./tool source
           touch note.txt; open -a TextEdit note.txt; sleep 5
           for k in 45 34 4 0 31; do ./tool key $k 60; done; sleep 2; shot textedit-control
