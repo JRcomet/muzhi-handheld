@@ -287,6 +287,7 @@ jobs:
         env:
           APP_NAME: ${{ inputs.app_name }}
           TESTED: ${{ inputs.also_macos_15 && 'macOS 15 和 macOS 26' || 'macOS 26' }}
+          UNTESTED: ${{ !inputs.also_macos_15 && 'macOS 15 还没测。' || '' }}
         run: |
           set -eu
           commit="$(cat built/commit.txt)"
@@ -300,7 +301,7 @@ jobs:
           ## 怎么装
 
           1. 需要 Apple 芯片的 Mac，macOS 15 以上。
-          2. 下载 muzhi-handheld-mac.zip，解压后把 ${APP_NAME} 拖进应用程序文件夹。
+          2. 下载 muzhi-handheld-mac.zip，解压后把${APP_NAME}拖进应用程序文件夹。
           3. 这个 App 没有苹果的付费签名，第一次打开会被系统拦住。到系统设置的隐私与安全性，在页面下方点仍要打开。
           4. 包里没有游戏，点加号导入你自己合法持有的英文版 .gba。
           5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家目前是占位模型。
@@ -313,7 +314,7 @@ jobs:
 
           ## 测到哪了
 
-          自动测试：在 ${TESTED} 上能启动，载入示例游戏 Sunseed 后没有闪退。
+          自动测试：在云端的 ${TESTED} 上能启动，载入示例游戏 Sunseed 后没有闪退。${UNTESTED}
 
           Mac 移植作者说，绿宝石只测到搬进未白镇，后面的内容和战斗还没在 Mac 上测过，手柄也没测过。
 

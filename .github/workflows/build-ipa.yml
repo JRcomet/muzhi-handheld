@@ -154,10 +154,10 @@ jobs:
           ## 怎么装
 
           1. 手机要 iOS 18 以上。
-          2. 下载 muzhi-handheld.ipa，在电脑上用 [iloader](https://github.com/nab138/iloader/releases) 2.4.8 或更新版本，配合你自己的 Apple ID 签名安装。
+          2. 下载 muzhi-handheld.ipa，在电脑上用 [iloader](https://github.com/nab138/iloader/releases) 2.4.9 或更新版本，配合你自己的 Apple ID 签名安装。
           3. 免费 Apple ID 装的 App 7 天到期，到期重装一次。
           4. 包里没有游戏，请导入你自己合法持有的英文版 .gba。没有的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
-          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。
+          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家目前是占位模型。
 
           ## 实测
 
@@ -180,5 +180,5 @@ jobs:
         run: |
           set -eu
           gh release create "build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" --repo "$GITHUB_REPOSITORY" \
-            --draft --prerelease --title "${APP_NAME} build ${GITHUB_RUN_NUMBER}" \
+            --draft --prerelease --title "${APP_NAME} iPhone 版 build ${GITHUB_RUN_NUMBER}" \
             --notes-file notes.md assets/*
