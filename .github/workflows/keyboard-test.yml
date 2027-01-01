@@ -1,0 +1,200 @@
+# 临时测试：在云端 Mac 上按真实用法试键盘，查完就删掉这个分支
+name: Keyboard test
+on:
+  push:
+    branches: [keyboard-test]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  keys:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: 取回 App
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-built
+          path: built
+          run-id: 53159665787
+          github-token: ${{ github.token }}
+
+      - name: 准备工具
+        run: |
+          set -eu
+          cat > tool.swift <<'SWIFT'
+          import AppKit
+          import ApplicationServices
+          import Carbon
+
+          func value(_ source: TISInputSource, _ key: CFString) -> String {
+            guard let raw = TISGetInputSourceProperty(source, key) else { return "" }
+            return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+          }
+          func sources(_ all: Bool) -> [TISInputSource] {
+            TISCreateInputSourceList(nil, all).takeRetainedValue() as! [TISInputSource]
+          }
+          func pause(_ ms: Int) { usleep(UInt32(ms) * 1000) }
+          func mouse(_ type: CGEventType, _ point: CGPoint) {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+              .post(tap: .cghidEventTap)
+          }
+          func click(_ point: CGPoint, _ ms: Int) {
+            mouse(.mouseMoved, point); pause(80)
+            mouse(.leftMouseDown, point); pause(ms)
+            mouse(.leftMouseUp, point); pause(150)
+          }
+          func key(_ code: Int, _ ms: Int) {
+            CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)?.post(tap: .cghidEventTap)
+            pause(ms)
+            CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: false)?.post(tap: .cghidEventTap)
+            pause(100)
+          }
+          func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var result: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success ? result : nil
+          }
+          func labels(_ element: AXUIElement) -> [String] {
+            ["AXTitle", "AXDescription", "AXValue", "AXIdentifier"].compactMap { attribute(element, $0) as? String }
+              .filter { !$0.isEmpty }
+          }
+          func rect(_ element: AXUIElement) -> CGRect? {
+            guard let p = attribute(element, "AXPosition"), let s = attribute(element, "AXSize") else { return nil }
+            var origin = CGPoint.zero, size = CGSize.zero
+            AXValueGetValue(p as! AXValue, .cgPoint, &origin)
+            AXValueGetValue(s as! AXValue, .cgSize, &size)
+            return CGRect(origin: origin, size: size)
+          }
+          func walk(_ element: AXUIElement, _ depth: Int, _ visit: (AXUIElement, Int) -> Bool) -> AXUIElement? {
+            if visit(element, depth) { return element }
+            guard depth < 40 else { return nil }
+            for child in (attribute(element, "AXChildren") as? [AXUIElement]) ?? [] {
+              if let found = walk(child, depth + 1, visit) { return found }
+            }
+            return nil
+          }
+          func application(_ name: String) -> AXUIElement {
+            guard let app = NSWorkspace.shared.runningApplications.first(where: {
+              $0.executableURL?.lastPathComponent == name
+            }) else { print("no process \(name)"); exit(2) }
+            return AXUIElementCreateApplication(app.processIdentifier)
+          }
+
+          let a = CommandLine.arguments
+          switch a[1] {
+          case "source":
+            print(value(TISCopyCurrentKeyboardInputSource().takeRetainedValue(), kTISPropertyInputSourceID))
+          case "use":
+            for source in sources(true) where a[2].hasPrefix(value(source, kTISPropertyInputSourceID)) {
+              let id = value(source, kTISPropertyInputSourceID)
+              print("enable", id, TISEnableInputSource(source))
+            }
+            for source in sources(false) where value(source, kTISPropertyInputSourceID) == a[2] {
+              print("select", a[2], TISSelectInputSource(source))
+            }
+          case "window":
+            let window = walk(application(a[2]), 0) { e, _ in attribute(e, "AXRole") as? String == "AXWindow" }
+            if let r = window.flatMap(rect) { print(Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)) }
+          case "tree":
+            _ = walk(application(a[2]), 0) { e, depth in
+              let text = labels(e).joined(separator: " | ").prefix(90)
+              let role = attribute(e, "AXRole") as? String ?? "?"
+              if !text.isEmpty, role != "AXMenuItem", role != "AXMenuBarItem", role != "AXMenu" {
+                print(String(repeating: " ", count: depth), role, text, rect(e).map { "\($0)" } ?? "")
+              }
+              return role == "AXMenuBar" ? false : false
+            }
+          case "tap":
+            guard let hit = walk(application(a[2]), 0, { e, _ in
+              labels(e).contains { $0.caseInsensitiveCompare(a[3]) == .orderedSame } && (rect(e)?.width ?? 0) > 1
+            }), let r = rect(hit) else { print("not found: \(a[3])"); exit(3) }
+            print("tap", a[3], r)
+            click(CGPoint(x: r.midX, y: r.midY), 90)
+          case "click": click(CGPoint(x: Double(a[2])!, y: Double(a[3])!), a.count > 4 ? Int(a[4])! : 90)
+          case "key": key(Int(a[2])!, Int(a[3])!)
+          default: exit(1)
+          }
+          SWIFT
+          swiftc -O tool.swift -o tool
+          python3 -m venv venv
+          venv/bin/pip -q install pillow
+
+      - name: 试键盘
+        run: |
+          set -u
+          sw_vers; ./tool source
+          mkdir -p shots release demo
+          ditto -x -k built/muzhi-handheld-mac.zip release
+          unzip -qo built/sunseed-demo.zip -d demo
+          app="$(find "$PWD/release" -maxdepth 1 -name '*.app' | head -1)"
+          P=MuzhiHandheld
+          n=10
+          shot() { n=$((n+1)); screencapture -x "shots/$n-$1.png"; echo "shot $n $1"; }
+          front() { osascript -e "tell application \"System Events\" to set frontmost of process \"$P\" to true"; sleep 1; }
+
+          open -n "$app"; sleep 15; front
+          ./tool tree $P | head -40
+          ./tool tap $P "Choose game" || ./tool tap $P "Add game"
+          sleep 4; shot open-panel
+          osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}'; sleep 2
+          osascript -e "tell application \"System Events\" to keystroke \"$PWD/demo/Sunseed.gba\""; sleep 2
+          ./tool key 36 60; sleep 3; shot path-typed
+          ./tool key 36 60; sleep 5; shot added
+          ./tool tree $P | grep -i -E "play|classic|done|github" | head
+          ./tool tap $P "Play Classic"; sleep 10; shot classic-start
+          ./tool tree $P | head -40
+          ./tool window $P
+
+          echo "== 1 英文输入法，没碰过鼠标"
+          ./tool key 124 1200; shot abc-right-arrow
+          ./tool key 123 1200; shot abc-left-arrow
+          ./tool key 2 1200; shot abc-D
+          ./tool key 0 1200; shot abc-A
+
+          echo "== 2 用鼠标点过屏幕上的按键以后"
+          ./tool tap $P "A"; ./tool tap $P "B"; sleep 1; shot after-mouse
+          ./tool key 124 1200; shot mouse-right-arrow
+          ./tool key 0 1200; shot mouse-A
+
+          echo "== 3 中文拼音输入法"
+          ./tool use com.apple.inputmethod.SCIM.ITABC; sleep 2; ./tool source
+          osascript -e 'tell application "Finder" to activate'; sleep 1; front
+          ./tool tap $P "B"; sleep 1; shot pinyin-before
+          ./tool key 2 1200; shot pinyin-D
+          ./tool key 0 1200; shot pinyin-A
+          ./tool key 124 1200; shot pinyin-right-arrow
+          ./tool key 123 1200; shot pinyin-left-arrow
+          ./tool source
+
+          echo "== 4 对照：拼音在文本编辑里是不是真的生效"
+          touch note.txt; open -a TextEdit note.txt; sleep 5
+          for k in 45 34 4 0 31; do ./tool key $k 60; done; sleep 2; shot textedit-control
+          pgrep -x $P >/dev/null && echo "RESULT app still running"
+
+      - name: 拼图
+        if: ${{ !cancelled() }}
+        run: |
+          venv/bin/python - <<'PY'
+          import pathlib
+          from PIL import Image, ImageDraw
+          files = sorted(pathlib.Path("shots").glob("*.png"))
+          cells = []
+          for f in files:
+              p = Image.open(f).convert("RGB"); p.thumbnail((640, 480))
+              c = Image.new("RGB", (640, p.height + 22), "black"); c.paste(p, (0, 22))
+              ImageDraw.Draw(c).text((6, 5), f.stem, fill="yellow"); cells.append(c)
+          h = max(c.height for c in cells); rows = (len(cells) + 2) // 3
+          sheet = Image.new("RGB", (640 * 3, h * rows))
+          for i, c in enumerate(cells): sheet.paste(c, ((i % 3) * 640, (i // 3) * h))
+          sheet.save("keyboard-test.png")
+          PY
+
+      - name: 上传
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: keyboard-test.png
+          archive: false
+          retention-days: 3
