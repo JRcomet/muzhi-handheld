@@ -23,6 +23,8 @@
 
 只能非商用，不能收费。绿宝石 3D 部分是 PolyForm Noncommercial 1.0.0，画质包是 CC BY-NC 4.0，其余见安装包里的 Licenses 文件夹。
 
+仓库里的编译脚本和改键代码用 [MIT 许可](LICENSE)，安装包不在这个范围里。
+
 ## English
 
 Muzhi Handheld plays GBA and GBC games on Mac and iPhone. Import an English copy of Pokémon Emerald and you can switch to a 3D view. It is an unofficial, noncommercial build of superdream.
@@ -36,3 +38,5 @@ The build scripts are in [.github/workflows](.github/workflows) and the keyboard
 Original by [Anshu Chimala](https://github.com/achimala/superdream). Mac port by [huseinzol05](https://github.com/huseinzol05/superdream-mac).
 
 Noncommercial use only, not for sale. The Emerald 3D code is licensed under PolyForm Noncommercial 1.0.0 and the graphics pack under CC BY-NC 4.0. The Licenses folder inside the app covers the rest.
+
+The build scripts and the keyboard patch in this repository are under the [MIT license](LICENSE). The apps are not covered by it.
