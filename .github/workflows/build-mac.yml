@@ -3,7 +3,7 @@
 # 原作：https://github.com/achimala/superdream ，原作者 Anshu Chimala
 # 放到你自己的公开仓库，路径必须是 .github/workflows/build-mac.yml
 #
-# 分三段：build 编译，test 在两个系统版本上实际启动并截图，draft 打包成发布页草稿。
+# 分三段：build 编译，test 实际启动并截图，draft 打包成发布页草稿。
 # 编译进度会缓存，出错后重跑只补没做完的部分。
 name: Build Mac app
 
@@ -18,6 +18,10 @@ on:
         description: 用 Mac 移植版哪个版本的源码
         required: true
         default: 69c68b7a20fecafb697f5f7338928248fa132fa4
+      also_macos_15:
+        description: 也在 macOS 15 上测一次（这种机器可能要排很久）
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -77,7 +81,7 @@ jobs:
 
           Built from https://github.com/huseinzol05/superdream-mac at commit {commit}
           Mac port by huseinzol05. Original superdream by Anshu Chimala, https://github.com/achimala/superdream
-          Changes: app name, bundle identifier and added notice files.
+          Changes: app name, bundle identifier, added notice files, Metal shaders recompiled for macOS 15.
           Build script: https://github.com/{repo}/blob/{sha}/.github/workflows/build-mac.yml
 
           Required Notice: Copyright 2026 Anshu Chimala and the superdream enhancement contributors. Licensed under PolyForm Noncommercial 1.0.0.
@@ -116,16 +120,15 @@ jobs:
           new="$RUNNER_TEMP/default.metallib"
           echo "before:"; xxd -l 32 "$lib"
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-          if xcrun --sdk macosx metal -target air64-apple-ios18.0-macabi \
+          if ! xcrun --sdk macosx metal -target air64-apple-ios18.0-macabi \
               -isysroot "$(xcrun --sdk macosx --show-sdk-path)" -std=metal3.2 -ffast-math \
               -o "$new" .local/maccatalyst/shaders/merged.metal 2> "$RUNNER_TEMP/metal.log"; then
-            echo "after:"; xxd -l 32 "$new"
-            cp "$new" "$lib"
-            codesign --force --sign - --options runtime --entitlements ios/Mac/App.entitlements "$app"
-          else
             grep -m 20 "error:" "$RUNNER_TEMP/metal.log" || tail -20 "$RUNNER_TEMP/metal.log"
-            echo "::warning::shader rebuild failed, keeping the library made on this machine"
+            exit 1
           fi
+          echo "after:"; xxd -l 32 "$new"
+          cp "$new" "$lib"
+          codesign --force --sign - --options runtime --entitlements ios/Mac/App.entitlements "$app"
 
       - name: 检查并打包
         run: |
@@ -167,13 +170,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # 在 macOS 15 和 26 上各实际启动一次：先开正式版，再用示例游戏 Sunseed 看 3D 画面
+  # 实际启动一次：先开正式版，再用示例游戏 Sunseed 看 3D 画面
   test:
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: ${{ fromJSON(inputs.also_macos_15 && '["macos-15","macos-26"]' || '["macos-26"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -203,6 +206,7 @@ jobs:
           key() { osascript -e "tell application \"System Events\" to key code $1" || echo "no key access"; }
           front() { osascript -e 'tell application "System Events" to set frontmost of process "MuzhiHandheld" to true' || true; }
           launched=0
+          played=0
 
           open -n "$app"
           sleep 25
@@ -229,11 +233,11 @@ jobs:
           sleep 4
           key 124
           sleep 4
-          alive demo-after-input
+          alive demo-after-input && played=1
           shot 4-demo-after-input
           pkill -x MuzhiHandheld
           find "$HOME/Library/Logs/DiagnosticReports" -iname '*MuzhiHandheld*' -print -exec head -c 4000 {} \;
-          test "$launched" = 1
+          test "$launched" = 1 && test "$played" = 1
 
       - name: 拼接截图
         if: ${{ !cancelled() }}
@@ -282,6 +286,7 @@ jobs:
       - name: 写发布说明
         env:
           APP_NAME: ${{ inputs.app_name }}
+          TESTED: ${{ inputs.also_macos_15 && 'macOS 15 和 macOS 26' || 'macOS 26' }}
         run: |
           set -eu
           commit="$(cat built/commit.txt)"
@@ -290,23 +295,29 @@ jobs:
           cat > notes.md <<EOF
           Mac 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
 
-          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} 。改动只有名字、包名和附带的许可证文件。这是非官方版本。
+          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} 。改了名字和包名，附上许可证文件，着色器按 macOS 15 重新编译。这是非官方版本。
 
           ## 怎么装
 
           1. 需要 Apple 芯片的 Mac，macOS 15 以上。
           2. 下载 muzhi-handheld-mac.zip，解压后把 ${APP_NAME} 拖进应用程序文件夹。
           3. 这个 App 没有苹果的付费签名，第一次打开会被系统拦住。到系统设置的隐私与安全性，在页面下方点仍要打开。
-          4. 包里没有游戏，请导入你自己合法持有的英文版 .gba。没有的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
-          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。
+          4. 包里没有游戏，点加号导入你自己合法持有的英文版 .gba。
+          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家目前是占位模型。
+
+          没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点 Import from Files 选 Garden.prismpack，最后点 Play Enhanced。
 
           ## 怎么玩
 
           方向键或 WASD 移动，X 是 A 键，Z 是 B 键，回车是 Start。在绿宝石里按 Tab 切换 3D 和原版画面，按 Esc 回到游戏库。
 
-          ## 实测
+          ## 测到哪了
 
-          机型、系统版本、结果：发布前在这里填真实测试结果
+          自动测试：在 ${TESTED} 上能启动，载入示例游戏 Sunseed 后没有闪退。
+
+          Mac 移植作者说，绿宝石只测到搬进未白镇，后面的内容和战斗还没在 Mac 上测过，手柄也没测过。
+
+          真机实测：发布前在这里填机型、系统版本和结果
 
           ## 许可
 
