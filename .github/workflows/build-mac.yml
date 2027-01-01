@@ -43,6 +43,13 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
+      # 自己加的功能放在 patches 文件夹，编译前打到源码上
+      - name: 取回本仓库的改动
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: mine
+          persist-credentials: false
+
       - name: 恢复上次的编译进度
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -50,10 +57,11 @@ jobs:
           key: mac27-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: mac27-${{ inputs.ref }}-
 
-      - name: 换成自己的名字，附上许可证
+      - name: 换成自己的名字，加上键位设置，附上许可证
         run: |
           set -eu
           git rev-parse HEAD > "$RUNNER_TEMP/commit.txt"
+          git apply --verbose mine/patches/mac-keys.patch
           cp notices/*.txt LICENSES/
           python3 - "$(cat "$RUNNER_TEMP/commit.txt")" <<'PY'
           import json, os, pathlib, re, sys
@@ -81,7 +89,8 @@ jobs:
 
           Built from https://github.com/huseinzol05/superdream-mac at commit {commit}
           Mac port by huseinzol05. Original superdream by Anshu Chimala, https://github.com/achimala/superdream
-          Changes: app name, bundle identifier, added notice files, Metal shaders recompiled for macOS 15.
+          Changes: app name, bundle identifier, added notice files, Metal shaders recompiled for macOS 15, keyboard settings.
+          Keyboard settings: https://github.com/{repo}/blob/{sha}/patches/mac-keys.patch
           Build script: https://github.com/{repo}/blob/{sha}/.github/workflows/build-mac.yml
 
           Required Notice: Copyright 2026 Anshu Chimala and the superdream enhancement contributors. Licensed under PolyForm Noncommercial 1.0.0.
@@ -146,6 +155,7 @@ jobs:
           ditto "$app" "$RUNNER_TEMP/pack/${APP_NAME}.app"
           (cd "$RUNNER_TEMP/pack" && ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "$out/muzhi-handheld-mac.zip")
           git archive --format=zip -o "$out/source-superdream-mac.zip" HEAD -- . ':(exclude)branding'
+          zip -qj "$out/source-superdream-mac.zip" mine/patches/mac-keys.patch
           cp .local/core.tgz "$out/source-mgba.tgz"
           cp .local/draco/draco-*.tgz "$out/source-draco.tgz"
           cp "$RUNNER_TEMP/commit.txt" "$out/"
@@ -296,7 +306,7 @@ jobs:
           cat > notes.md <<EOF
           Mac 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
 
-          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} 。改了名字和包名，附上许可证文件，着色器按 macOS 15 重新编译。这是非官方版本。
+          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} 。改了名字和包名，附上许可证文件，着色器按 macOS 15 重新编译，加了键位设置。这是非官方版本。
 
           ## 怎么装
 
@@ -310,7 +320,18 @@ jobs:
 
           ## 怎么玩
 
-          方向键或 WASD 移动，X 是 A 键，Z 是 B 键，回车是 Start。在绿宝石里按 Tab 切换 3D 和原版画面，按 Esc 回到游戏库。
+          | 按键 | 默认键位 |
+          | --- | --- |
+          | 移动 | 方向键，或 W A S D |
+          | A | X、J 或空格 |
+          | B | Z、K 或左 Shift |
+          | L、R | Q、E，或 U、I |
+          | Start | 回车 |
+          | Select | Delete（退格键）、5 或右 Shift |
+          | 切换 3D 和原版画面 | Tab，只在绿宝石里有用 |
+          | 回到游戏库 | Esc |
+
+          键位可以自己改：在游戏库点右上角的齿轮，找到键盘那一栏，点一个键，再按你想用的新键。
 
           ## 测到哪了
 
