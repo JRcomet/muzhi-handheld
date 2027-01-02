@@ -421,14 +421,14 @@ jobs:
 
           ## 这一版有中文了
 
-          - App 界面，还有 3D 画面里的菜单、战斗、背包、商店、宝可梦中心，都是中文。
-          - 宝可梦、招式、道具、特性的名字用官方中文名。
+          - App 界面，还有 3D 画面里的菜单、战斗、背包、图鉴、商店、宝可梦中心，都是中文。
+          - 宝可梦、招式、道具、特性的名字用官方中文名，说明和图鉴介绍是重新写的。
           - 系统是中文就自动显示中文，在设置里可以切回英文。
           - 游戏文件一个字都没改，用的还是英文版绿宝石，存档通用。
 
           剧情对话默认是英文，安装包里不带剧情翻译。设置里可以导入语言包，格式和 [superdream-lang-packs](https://github.com/JoeyZ1105/superdream-lang-packs) 相同，那边的剧情译文来自民间汉化，用之前先看它的许可说明。
 
-          切到原版画面还是英文。玩家名字、昵称和 3D 场景贴图里的字也保持英文。图鉴里的宝可梦介绍暂时是英文。
+          切到原版画面还是英文。玩家名字、昵称和 3D 场景贴图里的字也保持英文。
 
           中文界面改自 [JoeyZ1105](https://github.com/JoeyZ1105/superdream) 的版本，官方中文名来自 [PokéAPI](https://github.com/PokeAPI/pokeapi)。
 
@@ -451,7 +451,7 @@ jobs:
 
           装过旧版的，先退出旧版，拖进去选替换，存档和画质包都会留下。
 
-          没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点从文件 App 导入，选 Garden.prismpack，最后点进入 3D 版。
+          没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点从文件导入，选 Garden.prismpack，最后点进入 3D 版。
 
           ## 怎么玩
 
@@ -490,7 +490,7 @@ jobs:
 
           ### New: Simplified Chinese
 
-          The app and the 3D view can show Simplified Chinese: menus, battles, the Bag, shops and Pokémon Centers, with the official Chinese names. The app follows the language of your Mac, and you can choose English in Settings. Your game file is not changed and saves stay compatible.
+          The app and the 3D view can show Simplified Chinese: menus, battles, the Bag, the Pokédex, shops and Pokémon Centers, with the official Chinese names. The app follows the language of your Mac, and you can choose English in Settings. Your game file is not changed and saves stay compatible.
 
           Story dialogue stays in English. You can import a language pack in Settings, in the format of [superdream-lang-packs](https://github.com/JoeyZ1105/superdream-lang-packs).
 
