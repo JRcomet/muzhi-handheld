@@ -199,7 +199,9 @@ jobs:
 
           ## 这一版修了什么
 
-          这些都来自原作者的项目。
+          这一版自己改的：升级时的能力面板，每页至少停一秒，连着点也不会一闪而过。
+
+          其余都来自原作者的项目：
 
           - 训练家和路人换成了新模型，要更新一次画质包才看得到。
           - 战斗里选招式，光标停在哪一招，哪一招就是红的。
@@ -245,7 +247,9 @@ jobs:
 
           ### What is fixed
 
-          All of these come from the original project.
+          Added in this build: each page of the level-up card stays for at least a second, even if you keep tapping.
+
+          From the original project:
 
           - New trainer and townspeople models. Update the graphics pack once to see them.
           - In battle, the move under the cursor is the red one.

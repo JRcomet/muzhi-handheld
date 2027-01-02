@@ -449,6 +449,7 @@ jobs:
 
           - 战斗菜单能看到键盘选在哪了。战斗、背包、宝可梦、逃跑排成两行两列，按方向键，选中的那个变红。
           - 是和否的选择，左右键也能切。
+          - 升级时的能力面板，每页至少停一秒，连着按 A 也不会一闪而过。
 
           来自原作者的项目：
 
@@ -519,6 +520,7 @@ jobs:
 
           - The battle menu shows where the keyboard is. Fight, Bag, Pokémon and Run stand two by two, and the one you select turns red.
           - The left and right keys also choose between Yes and No.
+          - Each page of the level-up card stays for at least a second, even if you keep pressing A.
 
           From the original project:
 
