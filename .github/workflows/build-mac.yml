@@ -3,7 +3,8 @@
 # 原作：https://github.com/achimala/superdream ，原作者 Anshu Chimala
 # 放到你自己的公开仓库，路径必须是 .github/workflows/build-mac.yml
 #
-# 编译前会把原作者的新修复合进移植版，再加上 patches 里自己的改动。
+# 编译前会把原作者的新修复合进移植版，再加上 patches 里自己的改动：键位设置和中文。
+# 中文词条在 localization，改错字只用改那个文件。
 # 分三段：build 编译，test 实际启动并截图，draft 打包成发布页草稿。
 # 编译进度会缓存，出错后重跑只补没做完的部分。
 name: Build Mac app
@@ -76,6 +77,23 @@ jobs:
           path: mine
           persist-credentials: false
 
+      - name: 加上中文和键位设置
+        run: |
+          set -eu
+          for name in zh-app zh-emerald mac-keys zh-mac; do
+            git apply --index --3way "mine/patches/$name.patch"
+          done
+          test -z "$(git ls-files -u)"
+          mkdir -p ios/Console/Localization
+          cp mine/localization/zh-Hans.json ios/Console/Localization/
+          cp mine/localization/LICENSE-PokeAPI.txt LICENSES/PokeAPI-BSD-3-Clause.txt
+          git add ios/Console/Localization LICENSES/PokeAPI-BSD-3-Clause.txt
+          git diff --cached --stat HEAD -- ios | tail -3
+
+      # 词条有错或者漏翻，在这里就停，不用等编译
+      - name: 测中文词条
+        run: python3 -B mine/tests/zh_words.py "$PWD"
+
       - name: 恢复上次的编译进度
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -83,10 +101,9 @@ jobs:
           key: mac27-${{ inputs.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: mac27-${{ inputs.ref }}-
 
-      - name: 换成自己的名字，加上键位设置，附上许可证
+      - name: 换成自己的名字，附上许可证
         run: |
           set -eu
-          git apply --verbose mine/patches/mac-keys.patch
           cp notices/*.txt DEPENDENCY_REBUILD.md LICENSES/
           python3 - "$(cat "$RUNNER_TEMP/commit.txt")" "$(cat "$RUNNER_TEMP/fixes.txt")" <<'PY'
           import json, os, pathlib, re, sys
@@ -115,8 +132,10 @@ jobs:
           Built from https://github.com/huseinzol05/superdream-mac at commit {commit}
           with the changes up to https://github.com/achimala/superdream at commit {fixes} merged in
           Mac port by huseinzol05. Original superdream by Anshu Chimala, https://github.com/achimala/superdream
-          Changes: app name, bundle identifier, added notice files, Metal shaders recompiled for macOS 15, keyboard settings.
-          Keyboard settings: https://github.com/{repo}/blob/{sha}/patches/mac-keys.patch
+          Changes: app name, bundle identifier, added notice files, Metal shaders recompiled for macOS 15, keyboard settings,
+          and a Simplified Chinese interface, adapted from https://github.com/JoeyZ1105/superdream
+          Official Chinese names come from PokeAPI, https://github.com/PokeAPI/pokeapi, see PokeAPI-BSD-3-Clause.txt
+          Modified source: https://github.com/{repo}/tree/{sha}/patches
           Build script: https://github.com/{repo}/blob/{sha}/.github/workflows/build-mac.yml
 
           Required Notice: Copyright 2026 Anshu Chimala and the superdream enhancement contributors. Licensed under PolyForm Noncommercial 1.0.0.
@@ -188,6 +207,7 @@ jobs:
           mkdir -p "$out" "$RUNNER_TEMP/pack" "$RUNNER_TEMP/demo"
           codesign --verify --strict --deep "$app"
           test "$(lipo -archs "$app/Contents/MacOS/MuzhiHandheld")" = arm64
+          test -f "$app/Contents/Resources/Localization/zh-Hans.json"
           for key in CFBundleDisplayName CFBundleIdentifier LSMinimumSystemVersion CFBundleShortVersionString; do
             echo "$key = $(plutil -extract "$key" raw "$app/Contents/Info.plist")"
           done
@@ -197,7 +217,7 @@ jobs:
           (cd "$RUNNER_TEMP/pack" && ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "$out/muzhi-handheld-mac.zip")
           # 附上的就是实际编译用的源码，修复和自己的改动都已经合在里面
           git archive --format=zip -o "$out/source-superdream-mac.zip" "$(git write-tree)" -- . ':(exclude)branding' ':(exclude)website'
-          zip -qj "$out/source-superdream-mac.zip" mine/patches/mac-keys.patch
+          zip -qj "$out/source-superdream-mac.zip" mine/patches/*.patch
           cp .local/core.tgz "$out/source-mgba.tgz"
           cp .local/draco/draco-*.tgz "$out/source-draco.tgz"
           cp "$RUNNER_TEMP/commit.txt" "$RUNNER_TEMP/fixes.txt" "$out/"
@@ -256,6 +276,31 @@ jobs:
           shot() { screencapture -x "$shots/$1.png" || echo "no screenshot $1"; }
           alive() { if pgrep -x MuzhiHandheld >/dev/null; then echo "RESULT $1: running"; else echo "RESULT $1: NOT running"; return 1; fi; }
           key() { osascript -e "tell application \"System Events\" to key code $1" || echo "no key access"; }
+          # 窗口里能读到的字，用来在日志里核对中文
+          words() {
+            echo "WORDS $1"
+            osascript -l JavaScript -e '
+              const app = Application("System Events").processes["MuzhiHandheld"];
+              const seen = new Set();
+              for (const e of app.windows[0].entireContents()) {
+                for (const read of [() => e.title(), () => e.description(), () => e.value()]) {
+                  try { const t = read(); if (typeof t === "string" && t.trim()) seen.add(t.trim()); } catch (_) {}
+                }
+              }
+              [...seen].join(" | ")' || echo "no words"
+          }
+          press() {
+            osascript -l JavaScript -e '
+              function run(names) {
+                const app = Application("System Events").processes["MuzhiHandheld"];
+                for (const e of app.windows[0].entireContents()) {
+                  for (const read of [() => e.description(), () => e.title()]) {
+                    try { if (names.includes(read())) { e.click(); return "pressed " + read(); } } catch (_) {}
+                  }
+                }
+                return "not found: " + names;
+              }' "$@" || echo "no press"
+          }
           front() { osascript -e 'tell application "System Events" to set frontmost of process "MuzhiHandheld" to true' || true; }
           launched=0
           played=0
@@ -272,7 +317,7 @@ jobs:
           ditto "$app" "$test_app"
           codesign --force --sign - "$test_app"
           unzip -qo demo/demo-data.zip -d "$HOME/Library"
-          open -n "$test_app"
+          open -n "$test_app" --args -AppleLanguages "(zh-Hans)"
           sleep 20
           alive demo-library
           front
@@ -287,6 +332,25 @@ jobs:
           sleep 4
           alive demo-after-input && played=1
           shot 4-demo-after-input
+          pkill -x MuzhiHandheld
+          sleep 3
+
+          # 中文界面：打开设置和游戏的菜单，截图并记下文字。这里闪退也算没过
+          open -n "$test_app" --args -AppleLanguages "(zh-Hans)"
+          sleep 15
+          front
+          words library
+          press Settings
+          sleep 4
+          shot 5-settings
+          words settings
+          press 完成 Done
+          sleep 3
+          key 46
+          sleep 4
+          shot 6-game-menu
+          words game-menu
+          alive chinese-screens
           pkill -x MuzhiHandheld
           find "$HOME/Library/Logs/DiagnosticReports" -iname '*MuzhiHandheld*' -print -exec head -c 4000 {} \;
           test "$launched" = 1 && test "$played" = 1
@@ -351,9 +415,22 @@ jobs:
           cat > notes.md <<EOF
           English version below.
 
-          Mac 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
+          Mac 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面，3D 画面显示中文。
 
-          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} ，合进了原作者 [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) 的修复，版本 ${fixes} 。改了名字和包名，附上许可证文件，着色器按 macOS 15 重新编译，加了键位设置。这是非官方版本。
+          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} ，合进了原作者 [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) 的修复，版本 ${fixes} 。在上面加了中文和键位设置，改了名字和包名，着色器按 macOS 15 重新编译。这是非官方版本。
+
+          ## 这一版有中文了
+
+          - App 界面，还有 3D 画面里的菜单、战斗、背包、商店、宝可梦中心，都是中文。
+          - 宝可梦、招式、道具、特性的名字用官方中文名。
+          - 系统是中文就自动显示中文，在设置里可以切回英文。
+          - 游戏文件一个字都没改，用的还是英文版绿宝石，存档通用。
+
+          剧情对话默认是英文，安装包里不带剧情翻译。设置里可以导入语言包，格式和 [superdream-lang-packs](https://github.com/JoeyZ1105/superdream-lang-packs) 相同，那边的剧情译文来自民间汉化，用之前先看它的许可说明。
+
+          切到原版画面还是英文。玩家名字、昵称和 3D 场景贴图里的字也保持英文。图鉴里的宝可梦介绍暂时是英文。
+
+          中文界面改自 [JoeyZ1105](https://github.com/JoeyZ1105/superdream) 的版本，官方中文名来自 [PokéAPI](https://github.com/PokeAPI/pokeapi)。
 
           ## 这一版修了什么
 
@@ -374,7 +451,7 @@ jobs:
 
           装过旧版的，先退出旧版，拖进去选替换，存档和画质包都会留下。
 
-          没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点 Import from Files 选 Garden.prismpack，最后点 Play Enhanced。
+          没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点从文件 App 导入，选 Garden.prismpack，最后点进入 3D 版。
 
           ## 怎么玩
 
@@ -407,9 +484,17 @@ jobs:
 
           ## English
 
-          A GBA and GBC emulator for Mac. Import an English copy of Pokémon Emerald to switch between the original screen and a 3D view.
+          A GBA and GBC emulator for Mac. Import an English copy of Pokémon Emerald to switch between the original screen and a 3D view, in English or Simplified Chinese.
 
-          Mac port by [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit}), original by [Anshu Chimala](https://github.com/achimala/superdream). Built from the port's source at commit ${commit}, with the fixes from the original [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) merged in, commit ${fixes}. Changes: new name and bundle identifier, license files added, shaders recompiled for macOS 15, keyboard settings added. This is an unofficial build.
+          Mac port by [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit}), original by [Anshu Chimala](https://github.com/achimala/superdream). Built from the port's source at commit ${commit}, with the fixes from the original [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) merged in, commit ${fixes}. Changes: a Simplified Chinese interface, keyboard settings, a new name and bundle identifier, and shaders recompiled for macOS 15. This is an unofficial build.
+
+          ### New: Simplified Chinese
+
+          The app and the 3D view can show Simplified Chinese: menus, battles, the Bag, shops and Pokémon Centers, with the official Chinese names. The app follows the language of your Mac, and you can choose English in Settings. Your game file is not changed and saves stay compatible.
+
+          Story dialogue stays in English. You can import a language pack in Settings, in the format of [superdream-lang-packs](https://github.com/JoeyZ1105/superdream-lang-packs).
+
+          The Chinese interface is adapted from the work of [JoeyZ1105](https://github.com/JoeyZ1105/superdream). The names come from [PokéAPI](https://github.com/PokeAPI/pokeapi).
 
           ### What is fixed
 
