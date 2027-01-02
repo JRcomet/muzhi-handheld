@@ -1220,6 +1220,20 @@ index 245f11a7ff61528449496c1e4b2c04f7b5778f00..2ac51eff5fa32f5a4a66991e0b5fe2d0
        button.accessibilityIdentifier = names[index]
        button.accent = choice == Int32(index)
        button.accessibilityTraits = button.accent ? [.button, .selected] : .button
+diff --git a/ios/Packages/Emerald/Sources/DialogueSession.swift b/ios/Packages/Emerald/Sources/DialogueSession.swift
+index cbb85bb8f2886e8fde184bd024aeff2cc43d600a..437689feca3f483f0ee8a783469d611f7cae11fc 100644
+--- a/ios/Packages/Emerald/Sources/DialogueSession.swift
++++ b/ios/Packages/Emerald/Sources/DialogueSession.swift
+@@ -132,6 +132,9 @@ final class DialogueSession {
+     }
+     guard pad.keys == 0 && pad.taps == 0 && pad.digital == 0 else {
+       cancel()
++      #if targetEnvironment(macCatalyst)
++        if page.choice >= 0, page.labels.count == 2 { return pad.sideBySide }
++      #endif
+       return pad
+     }
+     var result = pad
 diff --git a/ios/Packages/Emerald/Sources/DiplomaInk.swift b/ios/Packages/Emerald/Sources/DiplomaInk.swift
 index bf9c765c119941fcc669f491bfa205f74c9e6294..2489be4818bd8ae9af42c55c36740146bf4f009f 100644
 --- a/ios/Packages/Emerald/Sources/DiplomaInk.swift
@@ -1829,8 +1843,40 @@ index 5eaaac7f35ab06b8db3e2fd1731bbb4c7528da36..d779a53c484419886d3797efb1a66479
    }
    var route: Bool { mapID == Region.route }
    var missing = Set<Int32>()
+diff --git a/ios/Packages/Emerald/Sources/Encounter.swift b/ios/Packages/Emerald/Sources/Encounter.swift
+index 1515e79602662d1bf1f78f09531c2292e5cd64a9..f68e4e1ae31142a2f82b5b9eebfc498afac42878 100644
+--- a/ios/Packages/Emerald/Sources/Encounter.swift
++++ b/ios/Packages/Emerald/Sources/Encounter.swift
+@@ -229,6 +229,9 @@ final class Encounter {
+     intent = (mode, Int32(index), tick + (mode == 1 ? 90 : 32), reorder)
+   }
+   func input(_ pad: Pad) -> Int32 {
++    #if targetEnvironment(macCatalyst)
++      let pad = mode == 2 || (duel.active && duel.choices) ? pad.sideBySide : pad
++    #endif
+     let keys = pad.taps | pad.keys | pad.digital
+     if keys != 0 {
+       intent = nil
+@@ -886,3 +889,17 @@ final class Encounter {
+     return result
+   }
+ }
++
++#if targetEnvironment(macCatalyst)
++  extension Pad {
++    /// Yes and No stand side by side here. The cartridge lists them one above
++    /// the other and ignores left and right, so let those keys choose too.
++    var sideBySide: Pad {
++      func turn(_ keys: Int32) -> Int32 { keys & ~48 | (keys & 32) << 1 | (keys & 16) << 3 }
++      var next = self
++      next.keys = turn(keys)
++      next.taps = turn(taps)
++      return next
++    }
++  }
++#endif
 diff --git a/ios/Packages/Emerald/Sources/EncounterHUD.swift b/ios/Packages/Emerald/Sources/EncounterHUD.swift
-index 1547f74327bae18ca453b68ebeb9efc73b17b46f..0b8fc2f8ccb292a423517d476eb5bd49e292066a 100644
+index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4d3ec9f10 100644
 --- a/ios/Packages/Emerald/Sources/EncounterHUD.swift
 +++ b/ios/Packages/Emerald/Sources/EncounterHUD.swift
 @@ -265,7 +265,7 @@ private final class Brush: UIView {
@@ -1842,7 +1888,19 @@ index 1547f74327bae18ca453b68ebeb9efc73b17b46f..0b8fc2f8ccb292a423517d476eb5bd49
  }
  private final class Command: UIButton {
    let reorder = UILongPressGestureRecognizer()
-@@ -298,8 +298,9 @@ private final class Command: UIButton {
+@@ -290,6 +290,11 @@ private final class Command: UIButton {
+   func set(_ text: String, _ pp: String? = nil, safariIndex: Int? = nil, selectedMove: Bool = false) {
+     main = safariIndex == 0 || text == "Fight"
+     secondary = safariIndex.map { $0 > 0 } ?? ["Bag", "Pokémon", "Run"].contains(text)
++    #if targetEnvironment(macCatalyst)
++      // Four equal buttons, two by two, the way the cartridge's cursor moves.
++      main = false
++      secondary = false
++    #endif
+     let hot = main || text == "Yes" || selectedMove
+     cap.pigment = hot ? ink(0xe92d36) : ink(0x0d1622, 0.91)
+     cap.isHidden = secondary || text == "Continue"
+@@ -298,13 +303,22 @@ private final class Command: UIButton {
      name.font = actionFont(main ? 55 : secondary ? 24 : 26)
      name.textColor = ink(0xfffcf2)
      detail.textColor = ink(0xffdf91)
@@ -1854,7 +1912,20 @@ index 1547f74327bae18ca453b68ebeb9efc73b17b46f..0b8fc2f8ccb292a423517d476eb5bd49
      accessibilityIdentifier = text
      accessibilityLabel = text
      accessibilityValue = pp
-@@ -354,7 +355,7 @@ private final class GrowthSheet: UIView {
+     setNeedsLayout()
+   }
++  #if targetEnvironment(macCatalyst)
++    /// A finger goes straight to a button. The keyboard moves the cartridge's
++    /// own cursor, so the button under it has to show.
++    func point(_ here: Bool) {
++      cap.pigment = here ? ink(0xe92d36) : ink(0x0d1622, 0.91)
++      if here { accessibilityTraits.insert(.selected) }
++    }
++  #endif
+   func demonstrate(_ selected: Bool) {
+     cap.isHidden = false
+     cap.pigment = selected ? ink(0xffbb45) : ink(0x0d1622, 0.85)
+@@ -354,7 +368,7 @@ private final class GrowthSheet: UIView {
    let numerals = (0..<6).map { _ in caption(20) }
    let labels = ["Max. HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed"].map {
      let label = caption(14, .semibold)
@@ -1863,7 +1934,7 @@ index 1547f74327bae18ca453b68ebeb9efc73b17b46f..0b8fc2f8ccb292a423517d476eb5bd49
      label.textColor = ink(0xb5cad8)
      return label
    }
-@@ -622,45 +623,46 @@ final class EncounterHUD: UIView {
+@@ -622,45 +636,46 @@ final class EncounterHUD: UIView {
      actor.isHidden = resultText
      move.font = resultText ? UIFont(name: "AvenirNext-DemiBold", size: 19) : actionFont(28)
      if let release {
@@ -1923,7 +1994,7 @@ index 1547f74327bae18ca453b68ebeb9efc73b17b46f..0b8fc2f8ccb292a423517d476eb5bd49
          if e.duel.active {
            options = e.duel.moves.map { $0.name }
          } else {
-@@ -669,13 +671,14 @@ final class EncounterHUD: UIView {
+@@ -669,13 +684,14 @@ final class EncounterHUD: UIView {
            }
          }
          if e.duel.active, let held = e.duel.reorderFrom, options.indices.contains(held) {
@@ -1941,7 +2012,19 @@ index 1547f74327bae18ca453b68ebeb9efc73b17b46f..0b8fc2f8ccb292a423517d476eb5bd49
          options = e.duel.active && e.duel.choices ? ["Yes","No"] : ["Continue"]
          if recorded || (lesson != nil && !e.duel.waiting) { options = [] }
        }
-@@ -724,7 +727,7 @@ final class EncounterHUD: UIView {
+@@ -705,6 +721,11 @@ final class EncounterHUD: UIView {
+           let index = bag.map { $0.actionCount == 0 ? $0.cursor : $0.actionCursor } ?? e.cursor
+           k.demonstrate(i == Int(index))
+         }
++        #if targetEnvironment(macCatalyst)
++          if !demonstrate, options.count > 1, !(e.mode == 5 && e.duel.reorderFrom != nil) {
++            k.point(i == Int(e.cursor))
++          }
++        #endif
+       }
+     }
+     setNeedsLayout()
+@@ -725,7 +746,7 @@ final class EncounterHUD: UIView {
        labels = CGFloat(screen.labels)
        banner.isHidden = true
        headline.frame = bounds
@@ -1950,6 +2033,30 @@ index 1547f74327bae18ca453b68ebeb9efc73b17b46f..0b8fc2f8ccb292a423517d476eb5bd49
                      in: bounds.intersection(layout.screen))
      } else {
        headline.isHidden = true
+@@ -821,7 +842,13 @@ final class EncounterHUD: UIView {
+       resultText
+       ? banner.bounds.insetBy(dx: bannerWidth * 0.12, dy: 9)
+       : CGRect(x: 8, y: 20, width: 152, height: 32)
+-    let wide = area.width > 590 && area.height < 440
++    #if targetEnvironment(macCatalyst)
++      // Two rows, so that each arrow key moves the way it points.
++      let wide = false, slab = false
++    #else
++      let wide = area.width > 590 && area.height < 440
++      let slab = e.mode == 4 && !wide
++    #endif
+     let count = keys.filter { !$0.isHidden }.count
+     let rows = !wide && (e.mode == 4 || (e.mode == 5 && count > 2)) ? 2 : 1
+     let cols = max(1, (count + rows - 1) / rows)
+@@ -850,7 +877,7 @@ final class EncounterHUD: UIView {
+     original.frame = CGRect(x: box.minX, y: box.minY, width: 46, height: 42)
+     back.frame = CGRect(x: box.maxX - 46, y: box.minY, width: 46, height: 42)
+     title.frame = CGRect(x: box.minX + 52, y: box.minY - 3, width: w - 104, height: 48)
+-    if e.mode == 4 && !wide && !title.isHidden {
++    if slab && !title.isHidden {
+       let available = box.height - 49
+       keys[0].frame = CGRect(x: box.minX, y: box.minY + 50, width: w * 0.51, height: available)
+       for i in 1...3 {
 diff --git a/ios/Packages/Emerald/Sources/Evolution.swift b/ios/Packages/Emerald/Sources/Evolution.swift
 index 23c06ed2b0f981a51964823cae2f86360c2653eb..704e38bd1f9bccaec663b1672ecdb36fc1fa83bb 100644
 --- a/ios/Packages/Emerald/Sources/Evolution.swift
@@ -3626,7 +3733,7 @@ index 695e9a28d082014d9579d3d5a92e1f359a3c1e2e..86452b22dd8d47b732f6ee48abe8cd3c
        tray.isHidden = !p.browsing
        if p.browsing {
 diff --git a/ios/Packages/Emerald/Sources/PairedBattle.swift b/ios/Packages/Emerald/Sources/PairedBattle.swift
-index 6683eb5fb6d30119805df2539c2d255cd22977d5..cb1b23f6b781e294c110fcfb619c389e81e1e53c 100644
+index 1d76a7009aa9a46b31760131435bcee3a869db86..765fbee3393d7b366fe75c9c949bbb07019c6555 100644
 --- a/ios/Packages/Emerald/Sources/PairedBattle.swift
 +++ b/ios/Packages/Emerald/Sources/PairedBattle.swift
 @@ -163,12 +163,12 @@ final class PairedBattle {
@@ -4200,10 +4307,20 @@ index 1517a2281e0be92bd2b3498804052de60709d0ef..a1c0a96eb58f13331b36fb7e11347af1
        selected: p.choice <= 0)
      action.isEnabled = p.enabled(key)
 diff --git a/ios/Packages/Emerald/Sources/SavePrompt.swift b/ios/Packages/Emerald/Sources/SavePrompt.swift
-index 317e52399306b5a7dc58fa9f5a61ab685fdae619..2344a368f9c211410719a29f31646dc9b6d2fbaf 100644
+index 317e52399306b5a7dc58fa9f5a61ab685fdae619..86f6524808f11d7eb878663c67bb097ad17f88d7 100644
 --- a/ios/Packages/Emerald/Sources/SavePrompt.swift
 +++ b/ios/Packages/Emerald/Sources/SavePrompt.swift
-@@ -294,7 +294,7 @@ private struct SaveInk {
+@@ -121,6 +121,9 @@ final class SavePrompt {
+     guard let page else { return pad }
+     let manual = pad.keys | pad.taps | pad.digital
+     var next = pad
++    #if targetEnvironment(macCatalyst)
++      if page.choice >= 0 { next = pad.sideBySide }
++    #endif
+     // A held from Start, through the printer or across a warning is never
+     // a new decision. Include the cartridge's optional L=A mapping. Keep
+     // B and the stick independent, including when A and B arrive together.
+@@ -294,7 +297,7 @@ private struct SaveInk {
  
    private func line(_ text: String, _ face: String, _ size: CGFloat, _ ink: Int) -> CTLine {
      let style: [NSAttributedString.Key: Any] = [
@@ -4212,7 +4329,7 @@ index 317e52399306b5a7dc58fa9f5a61ab685fdae619..2344a368f9c211410719a29f31646dc9
        .init(kCTForegroundColorAttributeName as String): pigment(ink),
      ]
      return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: style))
-@@ -309,8 +309,8 @@ private struct SaveInk {
+@@ -309,8 +312,8 @@ private struct SaveInk {
      guard box.width > 0 else { return }
      let scale = min(1, width / box.width)
      c.saveGState()
@@ -4223,7 +4340,7 @@ index 317e52399306b5a7dc58fa9f5a61ab685fdae619..2344a368f9c211410719a29f31646dc9
      c.textMatrix = .identity
      c.textPosition = .zero
      CTLineDraw(run, c)
-@@ -333,8 +333,8 @@ private struct SaveInk {
+@@ -333,8 +336,8 @@ private struct SaveInk {
      stroke(0, cut + 6, tab, 6, 3.6, goldInk)
      stroke(tab + 6, cut + 1, w - tab - 27, 4, 1.5, creamInk, 0.4)
      let titleSize = min(32 * scale, cut * 0.66)
@@ -4234,7 +4351,7 @@ index 317e52399306b5a7dc58fa9f5a61ab685fdae619..2344a368f9c211410719a29f31646dc9
      let first = (w - 42) * (record.items.count == 4 ? 0.34 : 0.42)
      let cell = (w - 42 - first) / CGFloat(record.items.count - 1)
      for (i, item) in record.items.enumerated() {
-@@ -342,7 +342,7 @@ private struct SaveInk {
+@@ -342,7 +345,7 @@ private struct SaveInk {
        let width = i == 0 ? first : cell
        if i != 0 { stroke(x - 3, h - 16, 6, h * 0.31, 1.3, creamInk, 0.29) }
        label(
@@ -4243,7 +4360,7 @@ index 317e52399306b5a7dc58fa9f5a61ab685fdae619..2344a368f9c211410719a29f31646dc9
          goldInk, x + 4, h * 0.594, width - 8)
        label(item.value, heavy, min(28 * scale, h * 0.24), creamInk, x + 4, h * 0.792, width - 8)
      }
-@@ -368,7 +368,7 @@ private struct SaveInk {
+@@ -368,7 +371,7 @@ private struct SaveInk {
          let size = min(target, height / (1.3 * CGFloat(count)))
          if size <= fit { break }
          let style: [NSAttributedString.Key: Any] = [
@@ -4252,7 +4369,7 @@ index 317e52399306b5a7dc58fa9f5a61ab685fdae619..2344a368f9c211410719a29f31646dc9
          ]
          let setter = CTTypesetterCreateWithAttributedString(
            NSAttributedString(string: text as String, attributes: style))
-@@ -391,10 +391,16 @@ private struct SaveInk {
+@@ -391,10 +394,16 @@ private struct SaveInk {
    // Measure the entire page so glyphs never move as the printer advances.
    func speech(_ page: SavePage, scale: CGFloat) {
      backing(record: false, caution: page.caution)
@@ -4270,7 +4387,7 @@ index 317e52399306b5a7dc58fa9f5a61ab685fdae619..2344a368f9c211410719a29f31646dc9
      for (i, row) in lines.enumerated() {
        if left <= 0 { break }
        let text = String(row.prefix(left))
-@@ -561,7 +567,7 @@ private struct SaveInk {
+@@ -561,7 +570,7 @@ private struct SaveInk {
        for (i, button) in choices.enumerated() {
          button.isHidden = next.choice < 0
          guard !button.isHidden else { continue }

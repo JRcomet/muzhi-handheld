@@ -1543,7 +1543,7 @@ index 9c837ef89ad29818f3e5fb6445e0da9ea9e4665a..90bb5bcfb9d853ea6236882633e19990
    }
  }
 diff --git a/ios/Console/PackDownload.swift b/ios/Console/PackDownload.swift
-index 66b61c5dd3422fd7a498d6dd0cad370b3fc06a65..76b0443e165f27fb7cfee7393f65edd4b83e2b44 100644
+index e3b14a67636ffb01b6225f4c04403480a768dda3..b55cb8ca270e11d5e44cdfd07659832b8b3ac9cc 100644
 --- a/ios/Console/PackDownload.swift
 +++ b/ios/Console/PackDownload.swift
 @@ -1,5 +1,8 @@
@@ -2132,7 +2132,7 @@ index 8dc7b72a3f054c268095a335eb44e862ad8a66e2..afdfe34e999e39f0650cdf8d3e61cb10
      }
    }
 diff --git a/ios/Console/build.py b/ios/Console/build.py
-index 1be508cd29a1c9658388d0a7569d6c6cfa5520db..ceb89853f02bd8a8107b886a640c7a141f01c15b 100644
+index 68cf8836b17bc3a1c5088860967763d43d7ab651..6411f89f1c0bc1fd29cc26a019bb83b16fd549bb 100644
 --- a/ios/Console/build.py
 +++ b/ios/Console/build.py
 @@ -56,7 +56,8 @@ HOST = (
