@@ -1844,10 +1844,20 @@ index 5eaaac7f35ab06b8db3e2fd1731bbb4c7528da36..d779a53c484419886d3797efb1a66479
    var route: Bool { mapID == Region.route }
    var missing = Set<Int32>()
 diff --git a/ios/Packages/Emerald/Sources/Encounter.swift b/ios/Packages/Emerald/Sources/Encounter.swift
-index 1515e79602662d1bf1f78f09531c2292e5cd64a9..f68e4e1ae31142a2f82b5b9eebfc498afac42878 100644
+index 1515e79602662d1bf1f78f09531c2292e5cd64a9..124df1d798c7c71c50f435a57dfe15877ad1438e 100644
 --- a/ios/Packages/Emerald/Sources/Encounter.swift
 +++ b/ios/Packages/Emerald/Sources/Encounter.swift
-@@ -229,6 +229,9 @@ final class Encounter {
+@@ -44,6 +44,9 @@ final class Encounter {
+   var intent: (mode: Int32, index: Int32, expiry: Int, reorder: Bool)?
+   private var starterConfirmTick: Int?
+   var neutral = false
++  private var gate = GrowthGate()
++  /// The level-up card is still sliding in. It can't be closed yet.
++  var readingGrowth: Bool { gate.closed }
+   var departure = 0
+   var departing: Bool { departure > 0 }
+   private var focusWeights = SIMD3<Float>(0, 1, 0)
+@@ -229,7 +232,14 @@ final class Encounter {
      intent = (mode, Int32(index), tick + (mode == 1 ? 90 : 32), reorder)
    }
    func input(_ pad: Pad) -> Int32 {
@@ -1855,12 +1865,50 @@ index 1515e79602662d1bf1f78f09531c2292e5cd64a9..f68e4e1ae31142a2f82b5b9eebfc498a
 +      let pad = mode == 2 || (duel.active && duel.choices) ? pad.sideBySide : pad
 +    #endif
      let keys = pad.taps | pad.keys | pad.digital
++    if gate.holds(keys != 0) {
++      intent = nil
++      return 0
++    }
      if keys != 0 {
        intent = nil
-@@ -886,3 +889,17 @@ final class Encounter {
+       neutral = false
+@@ -374,6 +384,7 @@ final class Encounter {
+       caption = ""
+     }
+     wallyIntro = duel.lesson.flatMap(WallyIntro.init)
++    gate.sample(duel.active ? duel.growth : nil)
+     let previous = mode
+     mode = next
+     guard mode > 0 else { return }
+@@ -886,3 +897,42 @@ final class Encounter {
      return result
    }
  }
++
++/// Any key closes a page of the level-up card. A quick press that was meant for
++/// the message before would close it unread, so each page stays for a second.
++struct GrowthGate {
++  static let ticks = 60
++  private var page: Duel.Growth?
++  private var age = 0
++  private var down = false
++  var closed: Bool { page != nil && age < Self.ticks }
++
++  /// Once per frame, with the page on screen.
++  mutating func sample(_ next: Duel.Growth?) {
++    age = next == page ? min(age + 1, Self.ticks) : 0
++    if next == nil { down = false }
++    page = next
++  }
++
++  /// True keeps a key from the cartridge. One that is still held when the
++  /// second is over has to come up first, as the cartridge would ask.
++  mutating func holds(_ pressed: Bool) -> Bool {
++    guard page != nil else { return false }
++    if closed { down = pressed } else if down { down = pressed }
++    return closed || down
++  }
++}
 +
 +#if targetEnvironment(macCatalyst)
 +  extension Pad {
@@ -1876,7 +1924,7 @@ index 1515e79602662d1bf1f78f09531c2292e5cd64a9..f68e4e1ae31142a2f82b5b9eebfc498a
 +  }
 +#endif
 diff --git a/ios/Packages/Emerald/Sources/EncounterHUD.swift b/ios/Packages/Emerald/Sources/EncounterHUD.swift
-index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4d3ec9f10 100644
+index 6009d7be3974fc9c7a73170e067f7d6740996ee3..c8e524eff2aebdb4ea8a7fa1a6551fb2a135339a 100644
 --- a/ios/Packages/Emerald/Sources/EncounterHUD.swift
 +++ b/ios/Packages/Emerald/Sources/EncounterHUD.swift
 @@ -265,7 +265,7 @@ private final class Brush: UIView {
@@ -1934,6 +1982,15 @@ index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4
      label.textColor = ink(0xb5cad8)
      return label
    }
+@@ -593,7 +607,7 @@ final class EncounterHUD: UIView {
+     let next =
+       "\(card?.result ?? "")/\(ending)/\(bagKey)/\(demonstrate)/\(capture != nil)/\(release != nil)/\(gain?.totals.description ?? "-")/\(e.duel.active && e.duel.choices)/\(e.sending)/\(result)/\(e.mode)/\(hidden)/\(shot?.move.rawValue ?? "")/\(shot?.side ?? 0)"
+     let key =
+-      "\(e.duel.reorderFrom ?? -1)/\(recorded)/\(palace)/\(safari?.balls ?? -1)/\(e.cursor)/\(e.duel.allyStatus)/\(e.duel.foeStatus)/\(a.level)/\(b.level)/\(e.opponentName)/\(e.name)/\(e.duel.moves)/\(next)/\(e.opponentOnly)/\(e.starter)/\(e.caption)/\(a.hp)/\(b.hp)/\(a.pp1)/\(a.pp2)"
++      "\(e.readingGrowth)/\(e.duel.reorderFrom ?? -1)/\(recorded)/\(palace)/\(safari?.balls ?? -1)/\(e.cursor)/\(e.duel.allyStatus)/\(e.duel.foeStatus)/\(a.level)/\(b.level)/\(e.opponentName)/\(e.name)/\(e.duel.moves)/\(next)/\(e.opponentOnly)/\(e.starter)/\(e.caption)/\(a.hp)/\(b.hp)/\(a.pp1)/\(a.pp2)"
+     if key == signature { return }
+     signature = key
+     let entering = next != page
 @@ -622,45 +636,46 @@ final class EncounterHUD: UIView {
      actor.isHidden = resultText
      move.font = resultText ? UIFont(name: "AvenirNext-DemiBold", size: 19) : actionFont(28)
@@ -1994,7 +2051,7 @@ index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4
          if e.duel.active {
            options = e.duel.moves.map { $0.name }
          } else {
-@@ -669,13 +684,14 @@ final class EncounterHUD: UIView {
+@@ -669,18 +684,20 @@ final class EncounterHUD: UIView {
            }
          }
          if e.duel.active, let held = e.duel.reorderFrom, options.indices.contains(held) {
@@ -2010,9 +2067,16 @@ index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4
 -        if let gain { title.text = "\(gain.name)   Lv. \(gain.level)" }
 +        if let gain { title.text = "\(emSpecies(gain.name))   Lv. \(gain.level)" }
          options = e.duel.active && e.duel.choices ? ["Yes","No"] : ["Continue"]
-         if recorded || (lesson != nil && !e.duel.waiting) { options = [] }
+-        if recorded || (lesson != nil && !e.duel.waiting) { options = [] }
++        if recorded || e.readingGrowth || (lesson != nil && !e.duel.waiting) { options = [] }
        }
-@@ -705,6 +721,11 @@ final class EncounterHUD: UIView {
+     }
+     for (i, k) in keys.enumerated() {
++      if k.isHidden && i < options.count && !entering { InkPass.fade(k.layer) }
+       k.isHidden = i >= options.count
+       if !k.isHidden {
+         let pp = e.mode == 5 && e.duel.active ? e.duel.moves[i].pp : (i == 0 ? a.pp1 : a.pp2)
+@@ -705,6 +722,11 @@ final class EncounterHUD: UIView {
            let index = bag.map { $0.actionCount == 0 ? $0.cursor : $0.actionCursor } ?? e.cursor
            k.demonstrate(i == Int(index))
          }
@@ -2024,7 +2088,7 @@ index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4
        }
      }
      setNeedsLayout()
-@@ -725,7 +746,7 @@ final class EncounterHUD: UIView {
+@@ -725,7 +747,7 @@ final class EncounterHUD: UIView {
        labels = CGFloat(screen.labels)
        banner.isHidden = true
        headline.frame = bounds
@@ -2033,7 +2097,7 @@ index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4
                      in: bounds.intersection(layout.screen))
      } else {
        headline.isHidden = true
-@@ -821,7 +842,13 @@ final class EncounterHUD: UIView {
+@@ -821,7 +843,13 @@ final class EncounterHUD: UIView {
        resultText
        ? banner.bounds.insetBy(dx: bannerWidth * 0.12, dy: 9)
        : CGRect(x: 8, y: 20, width: 152, height: 32)
@@ -2048,7 +2112,7 @@ index 6009d7be3974fc9c7a73170e067f7d6740996ee3..e3477c72d85b29201310bda4d2902ef4
      let count = keys.filter { !$0.isHidden }.count
      let rows = !wide && (e.mode == 4 || (e.mode == 5 && count > 2)) ? 2 : 1
      let cols = max(1, (count + rows - 1) / rows)
-@@ -850,7 +877,7 @@ final class EncounterHUD: UIView {
+@@ -850,7 +878,7 @@ final class EncounterHUD: UIView {
      original.frame = CGRect(x: box.minX, y: box.minY, width: 46, height: 42)
      back.frame = CGRect(x: box.maxX - 46, y: box.minY, width: 46, height: 42)
      title.frame = CGRect(x: box.minX + 52, y: box.minY - 3, width: w - 104, height: 48)
