@@ -84,7 +84,7 @@ known = {plain(k) for k in pack["ui"]} | {plain(k) for k in game["ui"]} | {plain
 asked = {}
 for path in sorted(SOURCE.glob("ios/**/*.swift")):
     if "/Tests/" in str(path) or "/build/" in str(path): continue
-    for name, text, place in re.findall(r'(I18n\.ui|emUI)\(\s*"((?:\\.|[^"\\])*)"(?:,\s*in:\s*"(\w+)")?', path.read_text(encoding="utf-8")):
+    for name, text, place in re.findall(r'(I18n\.ui|emUI|\bwords)\(\s*"((?:\\.|[^"\\])*)"(?:,\s*in:\s*"(\w+)")?', path.read_text(encoding="utf-8")):
         # A word with its own meaning on one screen is listed as "style: Shift".
         if place and plain(f"{place}: {text}") in known: text = f"{place}: {text}"
         if "\\(" not in text: asked.setdefault(text.encode().decode("unicode_escape").encode("latin-1", "ignore").decode("utf-8", "ignore") if "\\u" in text else text, path.name)
