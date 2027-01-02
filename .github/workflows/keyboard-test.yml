@@ -1,4 +1,4 @@
-# 临时测试：在云端 Mac 上按真实用法试键盘，查完就删掉这个分支
+# 临时测试：在云端 Mac 上按真实用法点一遍中文界面，查完就删掉这个分支
 name: Keyboard test
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
         with:
           name: mac-built
           path: built
-          run-id: 53171909967
+          run-id: 53247463212
           github-token: ${{ github.token }}
 
       - name: 准备工具
@@ -132,71 +132,65 @@ jobs:
           python3 -m venv venv
           venv/bin/pip -q install pillow
 
-      - name: 试键盘
+      - name: 点一遍中文界面
         run: |
-          set -u
-          sw_vers; ./tool source
+          set +e -u
+          sw_vers
           mkdir -p shots release demo
           ditto -x -k built/muzhi-handheld-mac.zip release
           unzip -qo built/sunseed-demo.zip -d demo
+          # 剧情语言包只在这里试导入，不会出现在任何附件里
+          curl -fsSL --retry 3 -o demo/zh-Hans.json https://raw.githubusercontent.com/JoeyZ1105/superdream-lang-packs/main/packs/zh-Hans.json
+          ls -l demo
           app="$(find "$PWD/release" -maxdepth 1 -name '*.app' | head -1)"
           P=MuzhiHandheld
           n=10
           shot() { n=$((n+1)); screencapture -x "shots/$n-$1.png"; echo "shot $n $1"; }
           front() { osascript -e "tell application \"System Events\" to set frontmost of process \"$P\" to true"; sleep 1; }
+          page() { echo "PAGE $1"; ./tool tree $P | sed -E 's/ \([-0-9., ]+\)$//; s/^ *//' | grep -v -E '^AX(Window|MenuBar)' | sort -u | head -90; }
+          pick() {
+            osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}'; sleep 2
+            osascript -e "tell application \"System Events\" to keystroke \"$1\""; sleep 2
+            ./tool key 36 60; sleep 3; ./tool key 36 60; sleep 6
+          }
+          has() { case "$(./tool tree $P)" in *"$1"*) echo "RESULT $1: yes" ;; *) echo "RESULT $1: NO" ;; esac; }
 
-          open -n "$app"; sleep 15; front
-          ./tool tree $P | head -40
-          ./tool tap $P "Choose game" || ./tool tap $P "Add game"
-          sleep 4; shot open-panel
-          osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}'; sleep 2
-          osascript -e "tell application \"System Events\" to keystroke \"$PWD/demo/Sunseed.gba\""; sleep 2
-          ./tool key 36 60; sleep 3; shot path-typed
-          ./tool key 36 60; sleep 5; shot added
-          ./tool tree $P | grep -i -E "play|classic|done|github" | head
-          ./tool tap $P "Play Classic"; sleep 10; shot classic-start
-          ./tool tree $P | head -40
-          ./tool window $P
+          open -n "$app" --args -AppleLanguages "(zh-Hans)"; sleep 15; front
+          shot library-empty; page library-empty; has 添加第一个游戏
+          ./tool tap $P 选择游戏; sleep 4
+          pick "$PWD/demo/Sunseed.gba"
+          shot game-page; page game-page
+          ./tool tap $P 从文件导入; sleep 4
+          pick "$PWD/demo/Garden.prismpack"; sleep 4
+          shot pack-installed; page pack-installed; has "进入 3D 版"
+          ./tool tap $P "进入 3D 版"; sleep 12
+          shot demo; has 带蜜蜂去采花
 
-          echo "== 1 改键"
-          ./tool key 53 60; sleep 4
-          ./tool tap $P "Settings"; sleep 3
-          ./tool tap $P "Up ↑"; sleep 1; ./tool key 17 60; sleep 1
-          ./tool tap $P "Down +"; sleep 1; ./tool key 5 60; sleep 1; shot remapped
-          ./tool tap $P "Done"; sleep 3
+          ./tool key 53 60; sleep 6
+          shot library; page library
+          ./tool key 46 60; sleep 4
+          shot game-menu; page game-menu
+          ./tool tap $P "3D 画面"; sleep 5
+          shot enhancements; page enhancements
+          ./tool tap $P 完成 || ./tool key 53 60; sleep 3
+          ./tool key 46 60; sleep 4
+          ./tool tap $P 存档; sleep 5
+          shot saves; page saves
+          ./tool tap $P 完成 || ./tool key 53 60; sleep 3
 
-          echo "== 2 进游戏用新键，J 是 A 键"
-          ./tool key 38 60; sleep 8; shot game-before
-          ./tool key 17 900; shot T-up
-          ./tool key 5 900; shot G-down
-          ./tool key 126 900; shot old-up-arrow-does-nothing
-
-          echo "== 3 恢复默认"
-          ./tool key 53 60; sleep 4
-          ./tool tap $P "Settings"; sleep 3
-          for i in 1 2 3; do ./tool scroll 512 450 -40; done; sleep 1; shot scrolled
-          ./tool tree $P | grep -i -E "button" | head -40
-          ./tool tap $P "Restore default keys"; sleep 1
-          for i in 1 2 3; do ./tool scroll 512 450 40; done; sleep 1; shot restored
-          ./tool tree $P | grep -i -E "button" | head -40
-          ./tool tap $P "Done"; sleep 3
-          ./tool key 38 60; sleep 8
-          ./tool key 126 900; shot up-arrow-works-again
-
-          echo "== 4 中文拼音输入法下的字母键"
-          ./tool use com.apple.inputmethod.SCIM.ITABC; sleep 2; ./tool source
-          osascript -e 'tell application "Finder" to activate'; sleep 1; front
-          ./tool click 400 330; sleep 1; shot pinyin-before
-          ./tool key 1 900; shot pinyin-S-down
-          ./tool key 0 900; shot pinyin-A-left
-          ./tool key 2 900; shot pinyin-D-right
-          ./tool key 13 900; shot pinyin-W-up
-          ./tool key 53 60; sleep 4; shot pinyin-esc-library
-          ./tool key 38 60; sleep 8; shot pinyin-J-confirms
-          ./tool source
-          touch note.txt; open -a TextEdit note.txt; sleep 5
-          for k in 45 34 4 0 31; do ./tool key $k 60; done; sleep 2; shot textedit-control
-
+          ./tool tap $P 设置; sleep 4
+          ./tool tap $P "导入语言包（.json）"; sleep 4
+          pick "$PWD/demo/zh-Hans.json"; sleep 3
+          shot language-imported; page language-imported; has "已导入：简体中文"
+          for _ in 1 2 3; do ./tool scroll 512 450 -60; done; sleep 1
+          shot settings-bottom; page settings-bottom
+          for _ in 1 2 3; do ./tool scroll 512 450 60; done; sleep 1
+          # 换成英文，再换回来
+          ./tool tap $P "显示语言、简体中文" || ./tool tap $P "简体中文"; sleep 2
+          shot language-menu
+          ./tool key 14 60; sleep 1; ./tool key 36 60; sleep 3
+          shot english; page english; has "Display language"
+          ./tool tap $P Done; sleep 3; shot library-english; page library-english
           pgrep -x $P >/dev/null && echo "RESULT app still running"
 
       - name: 拼图
@@ -208,19 +202,19 @@ jobs:
           files = sorted(pathlib.Path("shots").glob("*.png"))
           cells = []
           for f in files:
-              p = Image.open(f).convert("RGB"); p.thumbnail((640, 480))
-              c = Image.new("RGB", (640, p.height + 22), "black"); c.paste(p, (0, 22))
+              p = Image.open(f).convert("RGB"); p.thumbnail((960, 720))
+              c = Image.new("RGB", (960, p.height + 22), "black"); c.paste(p, (0, 22))
               ImageDraw.Draw(c).text((6, 5), f.stem, fill="yellow"); cells.append(c)
-          h = max(c.height for c in cells); rows = (len(cells) + 2) // 3
-          sheet = Image.new("RGB", (640 * 3, h * rows))
-          for i, c in enumerate(cells): sheet.paste(c, ((i % 3) * 640, (i // 3) * h))
-          sheet.save("keyboard-test.png")
+          h = max(c.height for c in cells); rows = (len(cells) + 1) // 2
+          sheet = Image.new("RGB", (960 * 2, h * rows))
+          for i, c in enumerate(cells): sheet.paste(c, ((i % 2) * 960, (i // 2) * h))
+          sheet.save("chinese-screens.png")
           PY
 
       - name: 上传
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: keyboard-test.png
+          path: chinese-screens.png
           archive: false
           retention-days: 3
