@@ -6,16 +6,18 @@
 
 | 版本 Version | 下载 Download | 要求 Requirements |
 | --- | --- | --- |
-| Mac | [muzhi-handheld-mac.zip](https://github.com/JRcomet/muzhi-handheld/releases/download/mac-9-1/muzhi-handheld-mac.zip) | Apple 芯片，macOS 15 以上<br>Apple silicon, macOS 15 or later |
-| iPhone | [muzhi-handheld.ipa](https://github.com/JRcomet/muzhi-handheld/releases/download/build-7-1/muzhi-handheld.ipa) | iOS 18 以上，要用电脑安装<br>iOS 18 or later, installed from a computer |
+| Mac | [muzhi-handheld-mac.zip](https://github.com/JRcomet/muzhi-handheld/releases/download/mac-13-1/muzhi-handheld-mac.zip) | Apple 芯片，macOS 15 以上<br>Apple silicon, macOS 15 or later |
+| iPhone | [muzhi-handheld.ipa](https://github.com/JRcomet/muzhi-handheld/releases/download/build-11-1/muzhi-handheld.ipa) | iOS 18 以上，要用电脑安装<br>iOS 18 or later, installed from a computer |
 
 ## 中文
 
 Mac 和 iPhone 上的 GBA、GBC 模拟器。导入英文版绿宝石后可以切换成 3D 画面，3D 画面显示中文。用 superdream 的源码编译，非官方，非商用。
 
-安装步骤和测试情况写在发布说明里：[Mac 版](https://github.com/JRcomet/muzhi-handheld/releases/tag/mac-9-1)，[iPhone 版](https://github.com/JRcomet/muzhi-handheld/releases/tag/build-7-1)。
+安装步骤和测试情况写在发布说明里：[Mac 版](https://github.com/JRcomet/muzhi-handheld/releases/tag/mac-13-1)，[iPhone 版](https://github.com/JRcomet/muzhi-handheld/releases/tag/build-11-1)。
 
 现在是测试版。安装包里不带游戏，请导入你自己合法持有的 .gba。
+
+3D 画质包约 978 MB，由 App 从原作者的 GitHub 下载。[里面没有任天堂的模型](https://github.com/achimala/superdream#replace-the-placeholders)，宝可梦和训练家是原作者自己做的占位造型，长得和原版不一样。
 
 ### 哪些是中文
 
@@ -38,7 +40,7 @@ Mac 和 iPhone 上的 GBA、GBC 模拟器。导入英文版绿宝石后可以切
 | 位置 | 内容 |
 | --- | --- |
 | [.github/workflows](.github/workflows) | 编译脚本，在 GitHub 的云端 Mac 上运行 |
-| [patches](patches) | 对原项目代码的改动，包括中文显示和 Mac 版改键 |
+| [patches](patches) | 对原项目代码的改动：中文显示、Mac 版的键位和战斗菜单、升级面板 |
 | [localization](localization) | 中文词条 |
 | [tests](tests) | 编译前检查词条，编译后测 Mac 版的存档 |
 
@@ -50,15 +52,17 @@ Mac 和 iPhone 上的 GBA、GBC 模拟器。导入英文版绿宝石后可以切
 
 App 只能非商用，不能收费。绿宝石 3D 部分是 PolyForm Noncommercial 1.0.0，画质包是 CC BY-NC 4.0，其余见安装包里的 Licenses 文件夹。
 
-仓库里的编译脚本、改键代码和 App 界面的中文用 MIT 许可。绿宝石部分的中文补丁跟着原代码用 PolyForm Noncommercial 1.0.0，宝可梦等官方中文名用 PokéAPI 的许可，具体范围见 [LICENSE](LICENSE)。
+仓库里的编译脚本、改键代码和 App 界面的中文用 MIT 许可。绿宝石部分的补丁跟着原代码用 PolyForm Noncommercial 1.0.0，宝可梦等官方中文名用 PokéAPI 的许可，具体范围见 [LICENSE](LICENSE)。
 
 ## English
 
 Muzhi Handheld plays GBA and GBC games on Mac and iPhone. Import an English copy of Pokémon Emerald and you can switch to a 3D view, in English or Simplified Chinese. It is an unofficial, noncommercial build of superdream.
 
-Install steps and test results are in the release notes: [Mac](https://github.com/JRcomet/muzhi-handheld/releases/tag/mac-9-1), [iPhone](https://github.com/JRcomet/muzhi-handheld/releases/tag/build-7-1).
+Install steps and test results are in the release notes: [Mac](https://github.com/JRcomet/muzhi-handheld/releases/tag/mac-13-1), [iPhone](https://github.com/JRcomet/muzhi-handheld/releases/tag/build-11-1).
 
 This is a test build. No games are included. Import a .gba file that you legally own.
+
+The app downloads the 3D graphics pack, about 978 MB, from the original author's GitHub. [It contains no Nintendo models](https://github.com/achimala/superdream#replace-the-placeholders), so the Pokémon and trainers are placeholders and look different from the originals.
 
 ### Simplified Chinese
 
@@ -81,7 +85,7 @@ Found a typo or something in English? [Open an issue](https://github.com/JRcomet
 | Folder | Contents |
 | --- | --- |
 | [.github/workflows](.github/workflows) | Build scripts, which run on GitHub's Macs |
-| [patches](patches) | Changes to the original code: Chinese text and keyboard settings for the Mac |
+| [patches](patches) | Changes to the original code: Chinese text, keyboard settings and a battle menu for the Mac, and the level-up card |
 | [localization](localization) | The Chinese words |
 | [tests](tests) | Word checks before each build, and save tests for the Mac version |
 
@@ -93,4 +97,4 @@ Original by [Anshu Chimala](https://github.com/achimala/superdream). Mac port by
 
 The apps are for noncommercial use only and not for sale. The Emerald 3D code is under PolyForm Noncommercial 1.0.0 and the graphics pack is under CC BY-NC 4.0. The Licenses folder inside each app covers the rest.
 
-In this repository, the build scripts, the keyboard patch and the Chinese text of the app are under the MIT license. The Chinese patch for the Emerald code stays under PolyForm Noncommercial 1.0.0, and the official names are under the license of PokéAPI. [LICENSE](LICENSE) lists what covers what.
+In this repository, the build scripts, the keyboard patch and the Chinese text of the app are under the MIT license. The patch for the Emerald code stays under PolyForm Noncommercial 1.0.0, and the official names are under the license of PokéAPI. [LICENSE](LICENSE) lists what covers what.
