@@ -1,13 +1,26 @@
-Muzhi Handheld: build scripts and keyboard patch
+Muzhi Handheld: build scripts, patches and Chinese words
 
-The MIT terms below cover two things in this repository: the build scripts
-in .github/workflows and the keyboard patch in patches. They do not cover
-the apps attached to the releases. Those contain separately licensed parts,
-including the Emerald 3D code under PolyForm Noncommercial 1.0.0. See the
-Licenses folder inside each app.
+The MIT terms below cover these parts of this repository:
 
-patches/mac-keys.patch changes two MIT licensed files from superdream-mac by
-huseinzol05, which is based on superdream by Anshu Chimala. Their notice is
+- the build scripts in .github/workflows and the tests in tests
+- patches/mac-keys.patch, patches/zh-app.patch and patches/zh-mac.patch
+- localization/zh-Hans.json
+
+They do not cover the following:
+
+- patches/zh-emerald.patch changes files that are licensed under PolyForm
+  Noncommercial 1.0.0, so the patch is under that license too. See
+  patches/zh-emerald-LICENSE.txt.
+- The names of Pokemon, moves, items, abilities, natures and types in
+  localization/zh-Hans.json come from PokeAPI. See
+  localization/LICENSE-PokeAPI.txt.
+- The apps attached to the releases contain separately licensed parts,
+  including the Emerald 3D code under PolyForm Noncommercial 1.0.0. See the
+  Licenses folder inside each app.
+
+The patches change files of superdream by Anshu Chimala and of its Mac port,
+superdream-mac by huseinzol05. The Chinese interface is adapted from the
+version of superdream by JoeyZ1105. The notice of the MIT licensed files is
 kept below.
 
 MIT License
