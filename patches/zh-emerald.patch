@@ -326,7 +326,7 @@ index bea66dbbca81e4572e22508a117698d44be5f53e..5604e3b2208463e62d84aa4348729645
      }
      var modal: Bool { action >= 0 || !message.isEmpty }
 diff --git a/ios/Packages/Emerald/Sources/BerryCaseHUD.swift b/ios/Packages/Emerald/Sources/BerryCaseHUD.swift
-index 2dcf2190ee36cf81f82b731d9f946fd4a88926ee..7ab65bc0f2b51c88cd055d265e6b3d7ff9587755 100644
+index 2dcf2190ee36cf81f82b731d9f946fd4a88926ee..5c8f485e84acc0bb1d3cb77c897eebc030bb0f50 100644
 --- a/ios/Packages/Emerald/Sources/BerryCaseHUD.swift
 +++ b/ios/Packages/Emerald/Sources/BerryCaseHUD.swift
 @@ -59,9 +59,9 @@ private final class CaseSlot: UIControl {
@@ -368,8 +368,8 @@ index 2dcf2190ee36cf81f82b731d9f946fd4a88926ee..7ab65bc0f2b51c88cd055d265e6b3d7f
      hint.isHidden = !next.modal
 -    hint.text = next.prompt
 -    detail.text = next.selectionDetails
-+    hint.text = next.prompt.map(emText)
-+    detail.text = next.selectionDetails.map(emText)
++    hint.text = next.prompt.map { emText($0) }
++    detail.text = next.selectionDetails.map { emText($0) }
      detail.isHidden = detail.text == nil
      let commands = next.commands
      for (i, v) in actions.enumerated() {
@@ -3998,7 +3998,7 @@ index aeac63f31e8755e1aac20adce3cdc6df4c8fac0e..63bb63206c50d14a785161e0202f45f2
      }
    }
 diff --git a/ios/Packages/Emerald/Sources/SlotMachineHUD.swift b/ios/Packages/Emerald/Sources/SlotMachineHUD.swift
-index 411bf4b934327f546135b151a439ecc430606192..a19cb60617062d01656b4f38e5b2ca993bb97349 100644
+index 411bf4b934327f546135b151a439ecc430606192..9235f167c7a92938996239c10004cf1e97ea2564 100644
 --- a/ios/Packages/Emerald/Sources/SlotMachineHUD.swift
 +++ b/ios/Packages/Emerald/Sources/SlotMachineHUD.swift
 @@ -77,7 +77,7 @@ private final class SlotMachineFallback: CornerBezel {
@@ -4023,7 +4023,7 @@ index 411bf4b934327f546135b151a439ecc430606192..a19cb60617062d01656b4f38e5b2ca99
      switch p.phase {
 -    case 6, 7, 22...26: message.text = p.prompt
 -    case 8: message.text = "PAY TABLE"
-+    case 6, 7, 22...26: message.text = p.prompt.map(emText)
++    case 6, 7, 22...26: message.text = p.prompt.map { emText($0) }
 +    case 8: message.text = emUI("PAY TABLE")
      case 10:
        if (8...13).contains(p.stage) {
