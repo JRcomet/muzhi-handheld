@@ -1,0 +1,22 @@
+diff --git a/ios/Mac/build.py b/ios/Mac/build.py
+index f9dcc93ee8a84aebbc3627bef0ddbc1e0bdbddf9..9905198b4150c9944957c88fd01269db38cf6856 100644
+--- a/ios/Mac/build.py
++++ b/ios/Mac/build.py
+@@ -269,6 +269,8 @@ def icon():
+ def information():
+     return {
+         "CFBundleDevelopmentRegion": "en",
++        # The menu bar and the file picker follow these.
++        "CFBundleLocalizations": ["en", *(p.stem for p in console.LANGUAGES)],
+         "CFBundleDisplayName": NAME,
+         "CFBundleExecutable": NAME,
+         "CFBundleIconFile": "AppIcon",
+@@ -335,6 +337,8 @@ def bundle(games, objects, library, picture, output):
+     console.hardware(IOS / "Console/Hardware")
+     shutil.copytree(IOS / "Console/Hardware", resources / "Hardware",
+                     ignore=shutil.ignore_patterns(".DS_Store"))
++    shutil.copytree(IOS / "Console/Localization", resources / "Localization",
++                    ignore=shutil.ignore_patterns(".DS_Store"))
+     notices = resources / "Licenses"
+     shutil.copytree(ROOT / "LICENSES", notices)
+     for name in ("LICENSE", "LICENSING.md", "THIRD_PARTY_NOTICES.md", "DEPENDENCY_NOTICES.md"):
