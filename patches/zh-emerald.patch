@@ -77,6 +77,24 @@ index 917554846ea201626bb154e7d9d4ed32381c634f..8b274188d4f87d211ef81dbf8e3ffd67
            game?.original = true
            self?.resume()
          })
+diff --git a/ios/Packages/Emerald/Sources/ArcadeArt.swift b/ios/Packages/Emerald/Sources/ArcadeArt.swift
+index 67769318546d7e51ad48d35bab3854fd6c913a3e..c9af5a6d274417a422fd4b5dd997f9d11572bcfb 100644
+--- a/ios/Packages/Emerald/Sources/ArcadeArt.swift
++++ b/ios/Packages/Emerald/Sources/ArcadeArt.swift
+@@ -219,9 +219,11 @@ enum ArcadeArt {
+           face = "AvenirNextCondensed-Bold"
+         }
+         let font =
+-          UIFont(name: face, size: point) ?? UIFont.systemFont(ofSize: point, weight: .bold)
++          emIsCJK() && !numeral
++          ? emHeadingFont(point)
++          : UIFont(name: face, size: point) ?? UIFont.systemFont(ofSize: point, weight: .bold)
+         let text = NSAttributedString(
+-          string: word.text,
++          string: emUI(word.text, in: "machine"),
+           attributes: [
+             .font: font, .foregroundColor: UIColor.white, .kern: numeral ? 0 : 4,
+           ])
 diff --git a/ios/Packages/Emerald/Sources/ArcadeSeat.swift b/ios/Packages/Emerald/Sources/ArcadeSeat.swift
 index 93f559ba19b4131224a658e1154ee4cd76487feb..b448ccc2b742b6cac5194b444ab088423af2e6b0 100644
 --- a/ios/Packages/Emerald/Sources/ArcadeSeat.swift
@@ -101,9 +119,18 @@ index 93f559ba19b4131224a658e1154ee4cd76487feb..b448ccc2b742b6cac5194b444ab08842
          b.setTitleColor(arcadePaper, for: .normal)
          b.layer.cornerRadius = 13
 diff --git a/ios/Packages/Emerald/Sources/ArenaScore.swift b/ios/Packages/Emerald/Sources/ArenaScore.swift
-index 9677c36bfb33d30a1c99a3f71215703c8fbd64e2..29203af0b092a12e535721279dcb545bc863d6d8 100644
+index 9677c36bfb33d30a1c99a3f71215703c8fbd64e2..4ec38c36df72c6b0fcd9d63f264872d3a9c1e285 100644
 --- a/ios/Packages/Emerald/Sources/ArenaScore.swift
 +++ b/ios/Packages/Emerald/Sources/ArenaScore.swift
+@@ -22,7 +22,7 @@ struct ArenaScore: Equatable {
+       guard card.visible else { return nil }
+       result = nil
+     }
+-    names = [ally, foe]
++    names = [emSpecies(ally), emSpecies(foe)]
+     categories = [
+       Duel.text(card.categories.0), Duel.text(card.categories.1), Duel.text(card.categories.2),
+     ]
 @@ -54,7 +54,7 @@ struct ArenaScore: Equatable {
        _ width: CGFloat, _ color: CGColor, accent: Bool = false
      ) {
@@ -113,6 +140,24 @@ index 9677c36bfb33d30a1c99a3f71215703c8fbd64e2..29203af0b092a12e535721279dcb545b
        let run = CTLineCreateWithAttributedString(
          NSAttributedString(
            string: text,
+@@ -73,7 +73,7 @@ struct ArenaScore: Equatable {
+       c.restoreGState()
+     }
+     if let result {
+-      line(result.uppercased(), w * 0.5, h * 0.49, min(31, h * 0.46), w * 0.6, gold, accent: true)
++      line(emUI(result, in: "arena").uppercased(), w * 0.5, h * 0.49, min(31, h * 0.46), w * 0.6, gold, accent: true)
+       return
+     }
+ 
+@@ -114,7 +114,7 @@ struct ArenaScore: Equatable {
+     }
+     for row in categories.indices {
+       line(
+-        categories[row], w * 0.49, h * (0.38 + 0.11 * CGFloat(row)), unit * 0.86,
++        emText(categories[row]), w * 0.49, h * (0.38 + 0.11 * CGFloat(row)), unit * 0.86,
+         w * 0.25, row == marks.count - 1 && !verdict ? gold : cream)
+     }
+   }
 diff --git a/ios/Packages/Emerald/Sources/BagHUD.swift b/ios/Packages/Emerald/Sources/BagHUD.swift
 index ccdfb48bfeed6e495129828644a1ea406cb3809b..b64a9631c4ca8c1590bc4930336d9787dd1cda4c 100644
 --- a/ios/Packages/Emerald/Sources/BagHUD.swift
@@ -254,10 +299,53 @@ index 895c83315dfbee9789afa802c2eb468d2dbb7555..d62f5ace548d0f604ee46a838ae78586
  }
  
 diff --git a/ios/Packages/Emerald/Sources/BerryBlenderHUD.swift b/ios/Packages/Emerald/Sources/BerryBlenderHUD.swift
-index ad8bae517ad29fb9790c67fc4317be143a41310a..888d57032347baa55ba89e4d8ed4659f4cf1d248 100644
+index ad8bae517ad29fb9790c67fc4317be143a41310a..3798356075fa7364e6134cd98cadaff6c7b4c96c 100644
 --- a/ios/Packages/Emerald/Sources/BerryBlenderHUD.swift
 +++ b/ios/Packages/Emerald/Sources/BerryBlenderHUD.swift
-@@ -321,20 +321,20 @@ struct BlenderInk {
+@@ -91,11 +91,13 @@ struct BlenderInk {
+             width: column - 4, height: height), color, size)
+       }
+     }
+-    row(0, "Trainer", rank ? ["Perfect", "Good", "Miss"] : ["Berry"], arcadeGold)
++    row(
++      0, emUI("Trainer"),
++      rank ? [emUI("Perfect"), emUI("Good"), emUI("Miss")] : [emUI("Berry")], arcadeGold)
+     for a in p.players {
+       row(
+         a.rank, "\(a.rank)  \(a.name)",
+-        rank ? ["\(a.perfect)", "\(a.good)", "\(a.miss)"] : [a.berry],
++        rank ? ["\(a.perfect)", "\(a.good)", "\(a.miss)"] : [emItem(a.berry)],
+         a.rank == p.players.first?.rank ? arcadeMint : arcadePaper)
+     }
+   }
+@@ -209,7 +211,7 @@ struct BlenderInk {
+       label(a.name, box, color, 18)
+       box.origin.y += h
+       let tally = "\(a.perfect)·\(a.good)·\(a.miss)"
+-      label(playing || p.phase == BlendBrake ? tally : a.berry, box, arcadeGold, 15)
++      label(playing || p.phase == BlendBrake ? tally : emItem(a.berry), box, arcadeGold, 15)
+       if let hit = hits[i], p.frames - hit.frame < 24 {
+         let t = CGFloat(p.frames - hit.frame) / 24
+         // Give simultaneous hits separate lanes between the two tallies.
+@@ -227,7 +229,7 @@ struct BlenderInk {
+         disc(x - r * 0.05, y - r * 0.06, r * 0.04, arcadePaper)
+       } else {
+         label(
+-          p.countdown == 4 ? "GO" : "\(p.countdown)",
++          p.countdown == 4 ? emUI("GO") : "\(p.countdown)",
+           CGRect(x: x - r * 0.18, y: y - r * 0.2, width: r * 0.36, height: r * 0.4), arcadeGold,
+           r * 0.34)
+       }
+@@ -237,7 +239,7 @@ struct BlenderInk {
+       let lit = p.ready && p.timing > 0
+       rounded(button, 14, lit ? (p.timing == 2 ? arcadeGold : arcadeMint) : enamel)
+       label(
+-        lit ? "A   •   HIT" : "A   •   Match the mint mark", button, lit ? arcadeInk : arcadePaper,
++        "A   •   " + emUI(lit ? "HIT" : "Match the mint mark"), button, lit ? arcadeInk : arcadePaper,
+         19)
+     }
+   }
+@@ -321,20 +323,20 @@ struct BlenderInk {
      let result = p.phase == BlendResults
      let rpm = result ? p.peak : p.rpm
      if p.phase == BlendIntro || p.phase == BlendLoad {
@@ -443,7 +531,7 @@ index 49128bcaa09f1355bb4054f50edee77ac36be469..fc32fa0310764a17020cffb0bd26c3b2
          NSAttributedString(
            string: text,
 diff --git a/ios/Packages/Emerald/Sources/BootService.swift b/ios/Packages/Emerald/Sources/BootService.swift
-index 263b1f4556fc073aff693e410750fad07dccb3c5..761c26ec56ec785733db5425b60657436ea68ad8 100644
+index 263b1f4556fc073aff693e410750fad07dccb3c5..670cd19254e78f1702007fe4c9716379dd3167b8 100644
 --- a/ios/Packages/Emerald/Sources/BootService.swift
 +++ b/ios/Packages/Emerald/Sources/BootService.swift
 @@ -197,8 +197,7 @@ struct BootSheet {
@@ -456,6 +544,28 @@ index 263b1f4556fc073aff693e410750fad07dccb3c5..761c26ec56ec785733db5425b6065743
        func line(_ value: String) -> CTLine {
          CTLineCreateWithAttributedString(
            NSAttributedString(
+@@ -266,8 +265,10 @@ struct BootSheet {
+     c.restoreGState()
+     plate(card.offsetBy(dx: 0, dy: 5), 0x070c18)
+     plate(card, cream)
+-    let lines = page.message.components(separatedBy: "\n")
+-    let shown = page.text.components(separatedBy: "\n")
++    let message = emText(page.message, wrap: 20)
++    let known = message != page.message
++    let lines = message.components(separatedBy: "\n")
++    let shown = known ? lines : page.text.components(separatedBy: "\n")
+     let height = speech.height / CGFloat(lines.count)
+     for i in shown.indices {
+       label(
+@@ -311,7 +312,7 @@ struct BootSheet {
+     for (i, button) in page.buttons.enumerated() {
+       let r = hits[i]
+       plate(r, button.selected ? (button.hold ? red : gold) : 0x30435b)
+-      let text = button.hold ? "HOLD · " + button.label : button.label
++      let text = button.hold ? emUI("HOLD") + " · " + emText(button.label) : emText(button.label)
+       label(text, r.insetBy(dx: 6, dy: 3), button.selected ? dark : cream, 23)
+       if button.hold && hold > 0 {
+         plate(CGRect(x: r.minX, y: r.maxY - 6, width: r.width * min(1, hold), height: 6), gold, 3)
 diff --git a/ios/Packages/Emerald/Sources/ClockFace.swift b/ios/Packages/Emerald/Sources/ClockFace.swift
 index 674039075e970ae82a442d02e0fd2305f60939be..095f3b2aa1c683415e8f6d3f476659a165d3b66a 100644
 --- a/ios/Packages/Emerald/Sources/ClockFace.swift
@@ -525,11 +635,14 @@ index c5686564be4d4980b0ebd961629f0b514269921c..b30733c7895fed568e3e14d8123eff51
    }
  
 diff --git a/ios/Packages/Emerald/Sources/ContestAppealHUD.swift b/ios/Packages/Emerald/Sources/ContestAppealHUD.swift
-index 8403942f84d2bf5e300a3fa6fddb357c87e704f6..f889440ed79511e0824a6ebe5d4a74bcf62e60e9 100644
+index 8403942f84d2bf5e300a3fa6fddb357c87e704f6..d5889c0bc606c4e05d7127d141297e37de820eea 100644
 --- a/ios/Packages/Emerald/Sources/ContestAppealHUD.swift
 +++ b/ios/Packages/Emerald/Sources/ContestAppealHUD.swift
-@@ -79,7 +79,7 @@ struct AppealInk {
+@@ -77,9 +77,10 @@ struct AppealInk {
+   }
+ 
    private func label(_ text: String, _ b: CGRect, _ rgb: Int, _ size: CGFloat, body: Bool = false) {
++    let text = emDrawn(text)
      guard !text.isEmpty, b.width > 0, b.height > 0 else { return }
      let name = body ? "AvenirNext-DemiBold" : "AvenirNextCondensed-HeavyItalic"
 -    let font = CTFontCreateWithName(name as CFString, min(size, b.height * 0.96), nil)
@@ -537,7 +650,34 @@ index 8403942f84d2bf5e300a3fa6fddb357c87e704f6..f889440ed79511e0824a6ebe5d4a74bc
      let line = CTLineCreateWithAttributedString(
        NSAttributedString(
          string: text,
-@@ -250,11 +250,13 @@ struct AppealInk {
+@@ -98,6 +99,17 @@ struct AppealInk {
+   }
+ 
+   private func prose(_ text: String, _ box: CGRect) {
++    let known = emText(text, wrap: max(9, Int(box.width / 18)))
++    if known != text {
++      let rows = known.components(separatedBy: "\n")
++      let lines = box.insetBy(dx: 0, dy: max(0, (box.height - 46) / 2))
++      for (i, row) in rows.enumerated() {
++        let h = lines.height / CGFloat(rows.count)
++        let line = CGRect(x: lines.minX, y: lines.minY + CGFloat(i) * h, width: lines.width, height: h)
++        label(row, line, paper, 18, body: true)
++      }
++      return
++    }
+     let words = text.split(separator: " ")
+     let split = words.indices.min {
+       abs(words[..<$0].joined(separator: " ").count - text.count / 2)
+@@ -150,7 +162,7 @@ struct AppealInk {
+       let delta = e.hearts == 0 ? "" : String(format: "  %+.0f♥", Double(e.hearts))
+       let tag = e.skip ? "  —" : e.attention ? "  ★" : ""
+       label(
+-        p.loading ? e.trainer : "\(e.total) pt" + delta + tag, stats, e.hearts < 0 ? rose : paper,
++        p.loading ? e.trainer : emUI("{1} pt", e.total) + delta + tag, stats, e.hearts < 0 ? rose : paper,
+         15)
+       for j in 0..<max(0, min(3, e.condition)) {
+         slab(CGRect(x: pic.maxX - 10, y: pic.minY + 4 + CGFloat(j) * 6, width: 7, height: 4), mint)
+@@ -250,11 +262,13 @@ struct AppealInk {
        colors: [color(0x115861), color(ink), color(0x361635)] as CFArray, locations: nil)!
      c.drawLinearGradient(wash, start: b.origin, end: CGPoint(x: b.maxX, y: b.maxY), options: [])
      let (left, right) = l.header.divided(atDistance: l.header.width * 0.24, from: .minXEdge)
@@ -569,12 +709,14 @@ index 4a587c3ef4f0d16ef8bf56af772c98f6c060d3d3..e0d6ea9b93e7e07487bcac50f3db4426
        hearts: Int(s.hearts), ballot: Int(s.ballot), waiting: s.waiting, fading: s.fading,
        shade: Int(s.shade))
 diff --git a/ios/Packages/Emerald/Sources/ContestEntryHUD.swift b/ios/Packages/Emerald/Sources/ContestEntryHUD.swift
-index 89c35dd64b5bb692f773d9a0094d14a5b20cc73c..3fd8caa6dfc45c8e81e10291631f67fdb09b2196 100644
+index 89c35dd64b5bb692f773d9a0094d14a5b20cc73c..f49cec53de547e2bb5f5d53643b246900ae8efae 100644
 --- a/ios/Packages/Emerald/Sources/ContestEntryHUD.swift
 +++ b/ios/Packages/Emerald/Sources/ContestEntryHUD.swift
-@@ -60,8 +60,7 @@ struct ContestEntryInk {
+@@ -59,9 +59,9 @@ struct ContestEntryInk {
+     _ value: String, _ rect: CGRect, _ size: CGFloat, _ rgb: Int,
      center: Bool = true, bold: Bool = true
    ) {
++    let value = emDrawn(value)
      guard rect.width > 0, !value.isEmpty else { return }
 -    let font = CTFontCreateWithName(
 -      (bold ? "AvenirNextCondensed-HeavyItalic" : "AvenirNext-DemiBold") as CFString, size, nil)
@@ -582,7 +724,7 @@ index 89c35dd64b5bb692f773d9a0094d14a5b20cc73c..3fd8caa6dfc45c8e81e10291631f67fd
      let line = CTLineCreateWithAttributedString(
        NSAttributedString(
          string: value,
-@@ -172,7 +171,7 @@ struct ContestEntryInk {
+@@ -172,7 +172,7 @@ struct ContestEntryInk {
    private func menu(_ l: ContestEntryLayout) {
      let b = l.board
      plate(l.back.insetBy(dx: 2, dy: 3), ink)
@@ -591,19 +733,47 @@ index 89c35dd64b5bb692f773d9a0094d14a5b20cc73c..3fd8caa6dfc45c8e81e10291631f67fd
      let head = CGRect(x: b.minX + 76, y: b.minY, width: b.width - 80, height: 44)
      plate(head.insetBy(dx: 0, dy: 3), ink)
      type(page.heading, head.insetBy(dx: 9, dy: 0), 19, gold)
+@@ -197,7 +197,7 @@ struct ContestEntryInk {
+       } else {
+         if selected { star(box.minX + 15, box.midY, 8 + sin(time * 5), 4, gold) }
+         let label = box.insetBy(dx: 22, dy: 0)
+-        if label.width < 130, row.name.count > 10, let space = row.name.lastIndex(of: " ") {
++        if label.width < 130, emText(row.name) == row.name, row.name.count > 10, let space = row.name.lastIndex(of: " ") {
+           let half = CGRect(x: label.minX, y: label.midY - 19, width: label.width, height: 19)
+           type(String(row.name[..<space]), half, 17, paper)
+           type(
+@@ -264,7 +264,7 @@ struct ContestEntryInk {
+       }
+     }
+     plate(cap, ink)
+-    let lines = page.prompt.components(separatedBy: "\n")
++    let lines = emText(page.prompt, wrap: 18).components(separatedBy: "\n")
+     for (i, line) in lines.enumerated() {
+       let y = cap.midY + CGFloat(2 * i - lines.count) * 12
+       type(
 diff --git a/ios/Packages/Emerald/Sources/ContestGallery.swift b/ios/Packages/Emerald/Sources/ContestGallery.swift
-index 3ab32f59745a4988395df2dc843d396eed4e8c51..138b26249655979b5a1c7c8d7a3162f3282d56a2 100644
+index 3ab32f59745a4988395df2dc843d396eed4e8c51..66809be4c5fba14402e51d2c88b1d9ec9c81839b 100644
 --- a/ios/Packages/Emerald/Sources/ContestGallery.swift
 +++ b/ios/Packages/Emerald/Sources/ContestGallery.swift
-@@ -119,7 +119,7 @@ extension ContestGallery.Page {
+@@ -119,7 +119,8 @@ extension ContestGallery.Page {
        c.fillPath()
      }
      func type(_ text: String, _ box: CGRect, _ size: CGFloat, _ dye: CGColor) {
 -      let font = CTFontCreateWithName("AvenirNext-DemiBold" as CFString, size, nil)
++      let text = emDrawn(text)
 +      let font = emCTFont("AvenirNext-DemiBold", size)
        let line = CTLineCreateWithAttributedString(
          NSAttributedString(
            string: text,
+@@ -212,7 +213,7 @@ extension ContestGallery.Page {
+     c.restoreGState()
+     if !text.isEmpty {
+       slab(panel, paper, 12)
+-      let lines = text.components(separatedBy: "\n")
++      let lines = emText(text, wrap: 18).components(separatedBy: "\n")
+       let h = 54 / CGFloat(lines.count)
+       for (i, line) in lines.enumerated() {
+         type(
 diff --git a/ios/Packages/Emerald/Sources/ContestPainting.swift b/ios/Packages/Emerald/Sources/ContestPainting.swift
 index bbc12c59878ec5268a78f19093b4f4c5f0fe9e65..7cc5b313d9f1244f9b4a35b369694724ed3a80eb 100644
 --- a/ios/Packages/Emerald/Sources/ContestPainting.swift
@@ -618,21 +788,22 @@ index bbc12c59878ec5268a78f19093b4f4c5f0fe9e65..7cc5b313d9f1244f9b4a35b369694724
          NSAttributedString(
            string: text,
 diff --git a/ios/Packages/Emerald/Sources/ContestResultsHUD.swift b/ios/Packages/Emerald/Sources/ContestResultsHUD.swift
-index 34d7e48f5b57fb078c095d9182da633ebec2897b..1d894ca9c10876971494472cb2379b4a758f7d03 100644
+index 34d7e48f5b57fb078c095d9182da633ebec2897b..df7d7d334e84b2b92bba554da36a4fbe44be335b 100644
 --- a/ios/Packages/Emerald/Sources/ContestResultsHUD.swift
 +++ b/ios/Packages/Emerald/Sources/ContestResultsHUD.swift
-@@ -44,9 +44,7 @@ struct ContestResultsInk {
+@@ -44,9 +44,8 @@ struct ContestResultsInk {
    }
  
    private func text(_ string: String, _ box: CGRect, _ size: CGFloat, _ rgb: Int) {
 -    let font = CTFontCreateWithName(
 -      "AvenirNextCondensed-HeavyItalic" as CFString,
 -      min(size, box.height * 0.91), nil)
++    let string = emDrawn(string)
 +    let font = emCTFont("AvenirNextCondensed-HeavyItalic", min(size, box.height * 0.91))
      let line = CTLineCreateWithAttributedString(
        NSAttributedString(
          string: string,
-@@ -132,7 +130,7 @@ struct ContestResultsInk {
+@@ -132,7 +131,7 @@ struct ContestResultsInk {
      if p.victory, let winner = p.entries.first(where: { $0.place == 1 }) {
        celebration(winner, p, l.stage)
      } else {
@@ -641,7 +812,7 @@ index 34d7e48f5b57fb078c095d9182da633ebec2897b..1d894ca9c10876971494472cb2379b4a
        text(caption, l.stage, 30, gold)
      }
  
-@@ -154,8 +152,8 @@ struct ContestResultsInk {
+@@ -154,8 +153,8 @@ struct ContestResultsInk {
        face(e.portrait, pic)
        let (who, score) = info.divided(atDistance: info.width * 0.44, from: .minXEdge)
        let (name, trainer) = who.divided(atDistance: who.height * 0.55, from: .minYEdge)
@@ -652,7 +823,7 @@ index 34d7e48f5b57fb078c095d9182da633ebec2897b..1d894ca9c10876971494472cb2379b4a
        let (numbers, bar) = score.insetBy(dx: 4, dy: b.height * 0.09)
          .divided(atDistance: b.height * 0.55, from: .minYEdge)
        let track = bar.insetBy(dx: 0, dy: bar.height * 0.16)
-@@ -171,11 +169,11 @@ struct ContestResultsInk {
+@@ -171,11 +170,11 @@ struct ContestResultsInk {
      }
      if p.waiting {
        ribbon(l.button.insetBy(dx: 2, dy: 4), mint)
@@ -830,7 +1001,7 @@ index 8b7a8a5642c76a6b753a321a07f404ab30489f27..c3a361680daced6eb32edf086c31e540
        let bar = CGRect(
          x: x + (step - width) / 2, y: h * 0.77, width: width, height: max(2, h * 0.046))
 diff --git a/ios/Packages/Emerald/Sources/DexSearch.swift b/ios/Packages/Emerald/Sources/DexSearch.swift
-index c98fa7e28287df92177c4169dff48e1369a410dc..c9eae22fab206bdee781e18f5c9684f163beebca 100644
+index c98fa7e28287df92177c4169dff48e1369a410dc..37dd02cd4d51eb01daa42c7b32eb07acb98fd5c1 100644
 --- a/ios/Packages/Emerald/Sources/DexSearch.swift
 +++ b/ios/Packages/Emerald/Sources/DexSearch.swift
 @@ -368,8 +368,8 @@ private enum SearchGrid {
@@ -853,20 +1024,25 @@ index c98fa7e28287df92177c4169dff48e1369a410dc..c9eae22fab206bdee781e18f5c9684f1
        open.setTitleColor(foam, for: .normal)
        open.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
        open.titleLabel?.adjustsFontSizeToFitWidth = true
-@@ -776,29 +776,29 @@ private enum SearchGrid {
+@@ -772,33 +772,33 @@ private enum SearchGrid {
+       if p.form {
+         for (i, v) in headings.enumerated() {
+           v.set(
+-            tabs[i], icon: ["magnifyingglass", "arrow.up.arrow.down", "xmark"][i],
++            emUI(tabs[i], in: "dex"), icon: ["magnifyingglass", "arrow.up.arrow.down", "xmark"][i],
              selected: p.tab == i)
          }
        } else if header {
 -        let region = p.national ? "NATIONAL" : "HOENN"
 -        let count = "\(p.count) " + (p.count == 1 ? "MATCH" : "MATCHES")
-+        let region = emUI(p.national ? "NATIONAL" : "HOENN")
++        let region = emUI(p.national ? "NATIONAL" : "HOENN", in: "dex")
 +        let count = emUI(p.count == 1 ? "{1} MATCH" : "{1} MATCHES", p.count)
          switch m {
          case DexOptions:
            key(back, "chevron.left", "Cancel selection")
 -          subhead.text = tabs[p.tab] + "   /   " + fields[p.field]
 -          title.text = model?.choices[p.field][p.choice]
-+          subhead.text = emUI(tabs[p.tab]) + "   /   " + emUI(fields[p.field])
++          subhead.text = emUI(tabs[p.tab], in: "dex") + "   /   " + emUI(fields[p.field])
 +          title.text = model.map { emText($0.choices[p.field][p.choice]) }
          case DexShortcuts:
            key(back, "chevron.left", "Back to list")
@@ -1045,7 +1221,7 @@ index 245f11a7ff61528449496c1e4b2c04f7b5778f00..2ac51eff5fa32f5a4a66991e0b5fe2d0
        button.accent = choice == Int32(index)
        button.accessibilityTraits = button.accent ? [.button, .selected] : .button
 diff --git a/ios/Packages/Emerald/Sources/DiplomaInk.swift b/ios/Packages/Emerald/Sources/DiplomaInk.swift
-index bf9c765c119941fcc669f491bfa205f74c9e6294..99438bb3a6ec257546fdddb3741f1b7f5861de27 100644
+index bf9c765c119941fcc669f491bfa205f74c9e6294..2489be4818bd8ae9af42c55c36740146bf4f009f 100644
 --- a/ios/Packages/Emerald/Sources/DiplomaInk.swift
 +++ b/ios/Packages/Emerald/Sources/DiplomaInk.swift
 @@ -89,7 +89,7 @@ private struct Engraving {
@@ -1057,6 +1233,28 @@ index bf9c765c119941fcc669f491bfa205f74c9e6294..99438bb3a6ec257546fdddb3741f1b7f
            .init(kCTForegroundColorAttributeName as String): pigment(color),
            .init(kCTKernAttributeName as String): tracking,
          ]))
+@@ -138,16 +138,16 @@ private struct Engraving {
+       laurel()
+       c.restoreGState()
+     }
+-    type("Diploma", "SnellRoundhand-Bold", 68, 69, 310, enamel)
+-    type(lettering(page.label), "AvenirNext-DemiBold", 16, 125, 190, gold, tracking: 3)
++    type(emUI("Diploma"), "SnellRoundhand-Bold", 68, 69, 310, enamel)
++    type(emText(lettering(page.label)), "AvenirNext-DemiBold", 16, 125, 190, gold, tracking: 3)
+     type(lettering(page.player), "Baskerville-BoldItalic", 45, 165, 400, ink)
+     c.setStrokeColor(pigment(gold))
+     c.strokeLineSegments(between: [CGPoint(x: 162, y: 194), CGPoint(x: 478, y: 194)])
+-    for (i, line) in lettering(page.citation).split(separator: "\n").enumerated() {
++    for (i, line) in emText(lettering(page.citation), wrap: 14).split(separator: "\n").enumerated() {
+       type(String(line), "Baskerville", 26, 220 + CGFloat(i) * 29, 370, ink)
+     }
+-    type(lettering(page.award), "Baskerville-Bold", 28, 316, 360, enamel, tracking: 1)
+-    type(lettering(page.issuer), "Baskerville-Italic", 23, 359, 268, ink, tracking: 2)
++    type(emText(lettering(page.award)), "Baskerville-Bold", 28, 316, 360, enamel, tracking: 1)
++    type(emText(lettering(page.issuer)), "Baskerville-Italic", 23, 359, 268, ink, tracking: 2)
+     seal(prints)
+     c.saveGState()
+     c.translateBy(x: national ? 102 : 538, y: 311)
 @@ -271,7 +271,7 @@ extension DiplomaInk {
      let size = min(22, h * 0.23)
      let words = lettering(page.speech).components(separatedBy: "\n")
@@ -1067,20 +1265,21 @@ index bf9c765c119941fcc669f491bfa205f74c9e6294..99438bb3a6ec257546fdddb3741f1b7f
          NSAttributedString(
            string: word,
 diff --git a/ios/Packages/Emerald/Sources/DomeChart.swift b/ios/Packages/Emerald/Sources/DomeChart.swift
-index d47b43846ee73fb9c81104f8c484c0e28c6acac9..de926cf75e1506c1e51e64c4d5952e2afe159918 100644
+index d47b43846ee73fb9c81104f8c484c0e28c6acac9..25174558740a99234a30bdf612de30b35fa73a8e 100644
 --- a/ios/Packages/Emerald/Sources/DomeChart.swift
 +++ b/ios/Packages/Emerald/Sources/DomeChart.swift
-@@ -83,8 +83,7 @@ struct DomeChart {
+@@ -83,8 +83,8 @@ struct DomeChart {
        c.fillPath()
      }
      func label(_ value: String, _ r: CGRect, _ color: CGColor, _ maxSize: CGFloat = 20) {
 -      let font = CTFontCreateWithName(
 -        "AvenirNextCondensed-Heavy" as CFString, min(maxSize, r.height * 0.72), nil)
++      let value = emDrawn(value)
 +      let font = emCTFont("AvenirNextCondensed-Heavy", min(maxSize, r.height * 0.72))
        let line = CTLineCreateWithAttributedString(
          NSAttributedString(
            string: value,
-@@ -183,15 +182,16 @@ struct DomeChart {
+@@ -183,15 +183,16 @@ struct DomeChart {
          let advancing = p.seeds.filter { !$0.out }
          caption =
            advancing.count == 1
@@ -1101,6 +1300,23 @@ index d47b43846ee73fb9c81104f8c484c0e28c6acac9..de926cf75e1506c1e51e64c4d5952e2a
            + (winners[focus].map { "  ·  " + text(p.seeds[$0].name) } ?? "")
        }
        label(caption, CGRect(x: 0, y: h - foot, width: w * 2 / 3, height: foot), gold)
+@@ -273,14 +274,14 @@ struct DomeChart {
+     if s.results {
+       if s.ready {
+         tile(back, gold)
+-        label("A  Next", back, ink)
++        label("A  " + emUI("Next"), back, ink)
+       }
+       c.restoreGState()
+       return
+     }
+     let selected = !s.card && p.focus == 31
+     tile(back, gold, selected ? 1 : 0.15)
+-    label(s.card ? "B  Back" : "B  Exit", back, selected ? ink : gold)
++    label("B  " + emUI(s.card ? "Back" : "Exit"), back, selected ? ink : gold)
+     c.restoreGState()
+   }
+ }
 diff --git a/ios/Packages/Emerald/Sources/DomeHUD.swift b/ios/Packages/Emerald/Sources/DomeHUD.swift
 index 0dba3c8be028d1f6d9fc6141b7da91c012269d6d..e6e4e7b054393238d90a61b6494ce17b49b43fde 100644
 --- a/ios/Packages/Emerald/Sources/DomeHUD.swift
@@ -1158,9 +1374,18 @@ index bd51183bfa6bf82cd9418572daf773191398f1e7..8d0e32459ce9d1d166116555c600e4c1
        if p.top > 0 {
          add(
 diff --git a/ios/Packages/Emerald/Sources/EasyChatHUD.swift b/ios/Packages/Emerald/Sources/EasyChatHUD.swift
-index af86461c075cbb4bccba059a8624a7db099ce248..64fe0f909f7bf3ab5f6c26767c1ac0a35091fbe2 100644
+index af86461c075cbb4bccba059a8624a7db099ce248..4958251182b86fa5f8db5009694b9b9599a7492c 100644
 --- a/ios/Packages/Emerald/Sources/EasyChatHUD.swift
 +++ b/ios/Packages/Emerald/Sources/EasyChatHUD.swift
+@@ -47,7 +47,7 @@ private final class ChatKey: UIButton {
+     isUserInteractionEnabled = destination != nil
+     accessibilityTraits =
+       destination == nil ? .staticText : key.selected ? [.button, .selected] : .button
+-    setTitle(key.text, for: .normal)
++    setTitle(emText(key.text), for: .normal)
+     titleLabel?.textAlignment = .center
+     if key.selected && !isSelected && animate {
+       let stamp = CAKeyframeAnimation(keyPath: "transform.scale")
 @@ -128,9 +128,9 @@ final class EasyChatHUD: UIView {
        width: min(space.width, sheet.size.width), height: min(space.height, sheet.size.height))
      scroll.contentSize = sheet.size
@@ -1313,10 +1538,10 @@ index 4c8eccae3b40f2ccd136ee952a34e54b3a7c5b02..de58db1ae9f6eb1c64a5cb4151706b5c
      // A script locks the player a couple of frames before starting the
 diff --git a/ios/Packages/Emerald/Sources/EmeraldI18n.swift b/ios/Packages/Emerald/Sources/EmeraldI18n.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..83912051ba00404bea416d2fad0405409a459920
+index 0000000000000000000000000000000000000000..959f39b4f03a09e921cb0d3f623bfdaa5e6697a0
 --- /dev/null
 +++ b/ios/Packages/Emerald/Sources/EmeraldI18n.swift
-@@ -0,0 +1,236 @@
+@@ -0,0 +1,265 @@
 +import CoreText
 +import PlatformKit
 +import UIKit
@@ -1337,6 +1562,19 @@ index 0000000000000000000000000000000000000000..83912051ba00404bea416d2fad040540
 +  }
 +}
 +
++/// A word that means something else on another screen, as in emUI("Shift", in: "style").
++func emUI(_ key: String, in place: String) -> String {
++  guard !emIsEnglish() else { return key }
++  let full = place + ": " + key
++  let word = emUI(full)
++  return word == full ? emUI(key) : word
++}
++/// What a touch button does. Water is also a type, and Cut a move.
++func emDeed(_ title: String) -> String {
++  let word = emUI(title, in: "touch")
++  return word == title ? emMove(title) : word
++}
++
 +/// Text from the cartridge. A line that is still printing keeps the cartridge's pace.
 +func emText(_ raw: String, wrap: Int? = nil) -> String {
 +  guard !emIsEnglish(), !raw.isEmpty else { return raw }
@@ -1354,6 +1592,22 @@ index 0000000000000000000000000000000000000000..83912051ba00404bea416d2fad040540
 +  var girl = false
 +  emeraldPlayer(&name, name.count, &girl)
 +  return I18n.game("emerald", paragraph: raw, playerName: String(cString: name), isGirl: girl)
++}
++
++/// A label of several parts behind wide gaps, such as a name with its count or its price.
++func emLabel(_ raw: String) -> String {
++  let whole = emText(raw)
++  guard whole == raw, !emIsEnglish(), raw.contains("  ") else { return whole }
++  return raw.components(separatedBy: "  ").map { part in
++    let core = part.trimmingCharacters(in: .whitespaces)
++    return core.isEmpty ? part : part.replacingOccurrences(of: core, with: emText(core))
++  }.joined(separator: "  ")
++}
++/// The same for a page that draws its own lettering. Numbers and signs need no look.
++func emDrawn(_ raw: String) -> String {
++  guard !emIsEnglish() else { return raw }
++  let letters = raw.utf8.contains { (65...90).contains($0) || (97...122).contains($0) }
++  return letters ? emLabel(raw) : raw
 +}
 +
 +func emSpecies(_ name: String) -> String { I18n.game("emerald", term: "species", name) }
@@ -1796,7 +2050,7 @@ index 6d8ced3b20089e1e5ba04a0ef82cf30317127531..f2de608a379cc71096bd45cb920f781f
      }
  
 diff --git a/ios/Packages/Emerald/Sources/FactoryHUD.swift b/ios/Packages/Emerald/Sources/FactoryHUD.swift
-index 0a3dc32a4632212798e0cd02a073a578e10b2485..efa99cb7b8d20f8686ca94bc8daa9a48e35f7eb4 100644
+index 0a3dc32a4632212798e0cd02a073a578e10b2485..bb152c16e70a84d3aea1e850bce8165b4481b488 100644
 --- a/ios/Packages/Emerald/Sources/FactoryHUD.swift
 +++ b/ios/Packages/Emerald/Sources/FactoryHUD.swift
 @@ -60,8 +60,7 @@ struct FactoryBoard {
@@ -1809,6 +2063,19 @@ index 0a3dc32a4632212798e0cd02a073a578e10b2485..efa99cb7b8d20f8686ca94bc8daa9a48
        let string = NSAttributedString(
          string: text,
          attributes: [
+@@ -124,10 +123,10 @@ struct FactoryBoard {
+     if page.buttons.isEmpty {
+       let s = page.members[page.slot].stats
+       label(
+-        "Lv. \(s[0])     HP \(s[1])/\(s[2])     ATK \(s[3])     DEF \(s[4])", 19, white,
++        "Lv. \(s[0])     HP \(s[1])/\(s[2])     \(emUI("ATK")) \(s[3])     \(emUI("DEF")) \(s[4])", 19, white,
+         top + unit * 276, in: area)
+       label(
+-        "SP. ATK \(s[5])     SP. DEF \(s[6])     SPEED \(s[7])", 17, white,
++        "\(emUI("SP. ATK")) \(s[5])     \(emUI("SP. DEF")) \(s[6])     \(emUI("SPEED")) \(s[7])", 17, white,
+         top + unit * 301, in: area)
+     }
+     for (i, title) in page.buttons.enumerated() {
 diff --git a/ios/Packages/Emerald/Sources/FeedingHUD.swift b/ios/Packages/Emerald/Sources/FeedingHUD.swift
 index 94be2fbc926b936d126a18e22a6e2e4b81ca657e..2771190d74218d0dc3a26783aa81e648f7752937 100644
 --- a/ios/Packages/Emerald/Sources/FeedingHUD.swift
@@ -1835,19 +2102,20 @@ index 94be2fbc926b936d126a18e22a6e2e4b81ca657e..2771190d74218d0dc3a26783aa81e648
      case .confirm(let choice):
        back.isHidden = false
 diff --git a/ios/Packages/Emerald/Sources/FeedingInk.swift b/ios/Packages/Emerald/Sources/FeedingInk.swift
-index 239b5219b3e09fa8d5f91b964ffa02794093a5fb..ef2d3da206827dc105a5238e8a0f1b3ea9952285 100644
+index 239b5219b3e09fa8d5f91b964ffa02794093a5fb..94504fbe3e80e7e3d1b12a538f80d3caaa760635 100644
 --- a/ios/Packages/Emerald/Sources/FeedingInk.swift
 +++ b/ios/Packages/Emerald/Sources/FeedingInk.swift
-@@ -40,7 +40,7 @@ final class FeedingInk {
+@@ -40,7 +40,8 @@ final class FeedingInk {
        _ text: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat,
        _ size: CGFloat, _ color: CGColor, right: Bool = false
      ) {
 -      let font = CTFontCreateWithName("AvenirNextCondensed-HeavyItalic" as CFString, size, nil)
++      let text = emDrawn(text)
 +      let font = emCTFont("AvenirNextCondensed-HeavyItalic", size)
        let string = NSAttributedString(
          string: text,
          attributes: [
-@@ -65,7 +65,7 @@ final class FeedingInk {
+@@ -65,7 +66,7 @@ final class FeedingInk {
      }
      label(page.block, 6, 19, w - 58, 22, gold)
      guard let mon = page.selected else {
@@ -1901,7 +2169,7 @@ index be2b8d120231e92816038f0d5bcec09702353939..94e8f432b60f3439e78bf67018cf3b7f
          ])
        let line = CTLineCreateWithAttributedString(word)
 diff --git a/ios/Packages/Emerald/Sources/FrontierPassHUD.swift b/ios/Packages/Emerald/Sources/FrontierPassHUD.swift
-index 84d13208665eb5946f1476ac3e2cd64b86a74e15..8f43102baf9c044d3faeef0e58addece15451f75 100644
+index 84d13208665eb5946f1476ac3e2cd64b86a74e15..6d92c681c8e545e4850ae1eaba1384aeb9ec37a1 100644
 --- a/ios/Packages/Emerald/Sources/FrontierPassHUD.swift
 +++ b/ios/Packages/Emerald/Sources/FrontierPassHUD.swift
 @@ -197,19 +197,19 @@ final class FrontierPassHUD: ArcadeBezel {
@@ -1955,7 +2223,7 @@ index 84d13208665eb5946f1476ac3e2cd64b86a74e15..8f43102baf9c044d3faeef0e58addece
            button.setTitle(name, for: .normal)
            button.accessibilityLabel = model.facilities[i].name
          }
-@@ -275,7 +275,7 @@ final class FrontierPassHUD: ArcadeBezel {
+@@ -275,12 +275,12 @@ final class FrontierPassHUD: ArcadeBezel {
          button.backgroundColor = selected ? arcadeGold : arcadePaper.withAlphaComponent(0.09)
        }
      } else {
@@ -1964,20 +2232,27 @@ index 84d13208665eb5946f1476ac3e2cd64b86a74e15..8f43102baf9c044d3faeef0e58addece
        for (i, seal) in seals.enumerated() {
          let rank = Int(p.symbols[i])
          let focused = (p.focus == 6 || p.focus == i + 7)
+         seal.layer.borderWidth = focused ? 2 : 1
+-        seal.text = String(model.facilities[i].shortName.prefix(2))
++        seal.text = String(emPlace(model.facilities[i].shortName).prefix(2))
+         seal.textColor = rank == 0 ? arcadePaper.withAlphaComponent(0.5) : arcadeInk
+         seal.backgroundColor = [UIColor.clear, arcadePaper, arcadeGold][rank]
+         seal.layer.borderColor =
 diff --git a/ios/Packages/Emerald/Sources/FrontierRecordsHUD.swift b/ios/Packages/Emerald/Sources/FrontierRecordsHUD.swift
-index 4fe11804efc0acc9c054786502f605b8f83ba2c6..fbd331bc1704df3d9fd9ab9341d4de83ff88e220 100644
+index 4fe11804efc0acc9c054786502f605b8f83ba2c6..04292d52b0233f5a46b8118d0930bb5956703490 100644
 --- a/ios/Packages/Emerald/Sources/FrontierRecordsHUD.swift
 +++ b/ios/Packages/Emerald/Sources/FrontierRecordsHUD.swift
-@@ -19,7 +19,7 @@ struct RecordSheet {
+@@ -19,7 +19,8 @@ struct RecordSheet {
        _ text: String, _ color: CGColor, _ size: CGFloat, x: CGFloat, width: CGFloat,
        align: CGFloat = 0, y: CGFloat = 0.5
      ) {
 -      let font = CTFontCreateWithName("AvenirNextCondensed-HeavyItalic" as CFString, size, nil)
++      let text = emDrawn(text)
 +      let font = emCTFont("AvenirNextCondensed-HeavyItalic", size)
        let line = CTLineCreateWithAttributedString(
          NSAttributedString(
            string: text,
-@@ -180,8 +180,8 @@ struct RecordSheet {
+@@ -180,8 +181,8 @@ struct RecordSheet {
            return ([row.level] + values).joined(separator: ", ")
          }.joined(separator: ". ")
        }
@@ -2075,12 +2350,14 @@ index d4035e3165169eb5a061f092ba9337e662989133..02a7c54b8f520c0cacf5aa3e5051de15
        ribbon.isHidden = page.heading.isEmpty
      }
 diff --git a/ios/Packages/Emerald/Sources/HallReplay.swift b/ios/Packages/Emerald/Sources/HallReplay.swift
-index 0a31e7aaffcb50ab15c11a8a9ccb938aa435b8aa..c783dafe362ad97e6a6d6feafe05095235155c8e 100644
+index 0a31e7aaffcb50ab15c11a8a9ccb938aa435b8aa..6e70b9719eb3deee5d602492edb4f63731d11e25 100644
 --- a/ios/Packages/Emerald/Sources/HallReplay.swift
 +++ b/ios/Packages/Emerald/Sources/HallReplay.swift
-@@ -160,7 +160,7 @@ extension HallReplayLayout {
+@@ -159,8 +159,9 @@ extension HallReplayLayout {
+       c.drawPath(using: .fillStroke)
      }
      func text(_ value: String, _ box: CGRect, _ color: CGColor, heavy: Bool = false) {
++      let value = emDrawn(value)
        let family = heavy ? "AvenirNextCondensed-HeavyItalic" : "AvenirNext-DemiBold"
 -      let font = CTFontCreateWithName(family as CFString, box.height * 0.69, nil)
 +      let font = emCTFont(family, box.height * 0.69)
@@ -2103,19 +2380,21 @@ index 28bd411b33e4c4ec284afbc321a713dd7f37146c..984d516e82179b5c2668a43942e40b55
      guard old?.actions != p.actions || old?.choice != p.choice || old?.slot != p.slot else {
        return
 diff --git a/ios/Packages/Emerald/Sources/Healing.swift b/ios/Packages/Emerald/Sources/Healing.swift
-index 7a9d428c084f5ed30f81ecbc2b3275755a54e249..7608e0af1ef890945393fb9f1f4549e09e4b31e8 100644
+index 7a9d428c084f5ed30f81ecbc2b3275755a54e249..6818e98d24a14953fa0cb12af123cf57f4527384 100644
 --- a/ios/Packages/Emerald/Sources/Healing.swift
 +++ b/ios/Packages/Emerald/Sources/Healing.swift
-@@ -241,7 +241,7 @@ private struct HealingInk {
+@@ -240,8 +240,9 @@ private struct HealingInk {
+     _ text: String, _ font: String, _ size: CGFloat, _ rgb: Int, _ box: CGRect,
      right: Bool = false
    ) {
++    let text = emDrawn(text)
      guard !text.isEmpty, box.width > 0 else { return }
 -    let face = CTFontCreateWithName(font as CFString, min(size * typeScale, box.height), nil)
 +    let face = emCTFont(font, min(size * typeScale, box.height))
      let attributes: [NSAttributedString.Key: Any] = [
        .init(kCTFontAttributeName as String): face,
        .init(kCTForegroundColorAttributeName as String): color(rgb),
-@@ -279,7 +279,7 @@ private struct HealingInk {
+@@ -279,7 +280,7 @@ private struct HealingInk {
      fill(disc(0, 0, 0.072 * h), gold)
      c.restoreGState()
      let title = CGRect(x: x + h * 0.42, y: y - h * 0.36, width: first - x - h, height: h * 0.72)
@@ -2124,7 +2403,7 @@ index 7a9d428c084f5ed30f81ecbc2b3275755a54e249..7608e0af1ef890945393fb9f1f4549e0
      let light = page.light(reduced: reduced)
      for i in 0..<6 {
        let cx = first + pitch * CGFloat(i)
-@@ -341,7 +341,7 @@ private struct HealingInk {
+@@ -341,13 +342,13 @@ private struct HealingInk {
      let middle = b.midY - h * 0.018
      let nameHeight = min(h * 0.36, 40, room * 0.31)
      let name = CGRect(x: left, y: middle - nameHeight, width: room, height: nameHeight)
@@ -2133,7 +2412,14 @@ index 7a9d428c084f5ed30f81ecbc2b3275755a54e249..7608e0af1ef890945393fb9f1f4549e0
  
      let level = CGRect(x: left, y: middle, width: room * 0.35, height: detail)
      let hp = CGRect(x: level.maxX + 5, y: middle, width: room * 0.65 - 5, height: detail)
-@@ -398,7 +398,7 @@ private struct HealingInk {
+     let score = room < 115 ? "\(member.hp)/\(member.maxHP)" : "\(member.hp) / \(member.maxHP)"
+     let size = min(detail * 0.9, room * 0.15)
+-    type(member.condition ?? "Lv \(member.level)", "AvenirNext-Bold", size, gold, level)
++    type(member.condition.map { emStatus($0) } ?? "Lv \(member.level)", "AvenirNext-Bold", size, gold, level)
+     type(score, "Menlo-Bold", size, paper, hp, right: true)
+     let fraction = CGFloat(member.hp) / CGFloat(member.maxHP)
+     c.saveGState()
+@@ -398,7 +399,7 @@ private struct HealingInk {
  
    func speech(_ b: CGRect, page: Healing.Page) {
      swash(b, [0x0e3740, navy, 0x050c19], edge: gold)
@@ -2185,7 +2471,7 @@ index 8f6a5e6360f91797ce1c51e8a83a8c5a4c1ccfa4..2c3796339e5edf97bea6ef33ea1c12bd
      c.textPosition = .zero
      CTLineDraw(line, c)
 diff --git a/ios/Packages/Emerald/Sources/IndexBook.swift b/ios/Packages/Emerald/Sources/IndexBook.swift
-index c78449e8c4ef2182049c0195c088ac609af5abc6..bcb5b3e9e0bfb495090b8f5463587404172c506f 100644
+index c78449e8c4ef2182049c0195c088ac609af5abc6..aea0017deaccf9445ef006460cbe7fa1954f2153 100644
 --- a/ios/Packages/Emerald/Sources/IndexBook.swift
 +++ b/ios/Packages/Emerald/Sources/IndexBook.swift
 @@ -34,7 +34,7 @@ final class IndexBook {
@@ -2193,19 +2479,24 @@ index c78449e8c4ef2182049c0195c088ac609af5abc6..bcb5b3e9e0bfb495090b8f5463587404
          frame = tick
          rows = []
 -        region = count == 386 ? "NATIONAL" : "HOENN"
-+        region = emUI(count == 386 ? "NATIONAL" : "HOENN")
++        region = emUI(count == 386 ? "NATIONAL" : "HOENN", in: "dex")
          heading = region
          seen = marks.filter { $0 > 0 }.count
          caught = marks.filter { $0 == 2 }.count
-@@ -49,7 +49,7 @@ final class IndexBook {
+@@ -49,11 +49,11 @@ final class IndexBook {
            number: String(format: "%03d", $0.number), species: $0.species,
            caught: $0.caught, name: dexText($0.name))
        }
 -      region = state.national ? "NATIONAL" : "HOENN"
-+      region = emUI(state.national ? "NATIONAL" : "HOENN")
++      region = emUI(state.national ? "NATIONAL" : "HOENN", in: "dex")
        seen = Int(state.seen)
        caught = Int(state.caught)
        let orders = ["", "A–Z", "HEAVIEST", "LIGHTEST", "TALLEST", "SMALLEST"]
+-      heading = state.order == 0 ? region : region + " · " + orders[Int(state.order)]
++      heading = state.order == 0 ? region : region + " · " + emUI(orders[Int(state.order)])
+     }
+   }
+ 
 @@ -340,7 +340,7 @@ extension IndexBook.Catalog {
        isAccessibilityElement = true
        accessibilityLabel = caption
@@ -2559,18 +2850,28 @@ index e34262fe7c6b12a280456c3fd4334b8bc5996228..ad25428ab86c64ec2c9dd1a21dfc968a
        || old?.picking != p.picking
      {
 diff --git a/ios/Packages/Emerald/Sources/MailPreview.swift b/ios/Packages/Emerald/Sources/MailPreview.swift
-index 4e20d1ea2f1970e7a11248388f0d39e1275bc153..bc2ee26c3db09b894dae52152e14ca3af9fd4ca7 100644
+index 4e20d1ea2f1970e7a11248388f0d39e1275bc153..8ea0c08dacb979ed69471773978840111d77d4fe 100644
 --- a/ios/Packages/Emerald/Sources/MailPreview.swift
 +++ b/ios/Packages/Emerald/Sources/MailPreview.swift
-@@ -70,7 +70,7 @@ extension MailPreview.Page {
+@@ -70,7 +70,8 @@ extension MailPreview.Page {
      guard width > 0, height > 0 else { return }
      c.translateBy(x: bounds.midX, y: bounds.midY - 14)
      func caption(_ text: String, _ y: CGFloat, _ size: CGFloat, _ color: CGColor) {
 -      let font = CTFontCreateWithName("AvenirNextCondensed-HeavyItalic" as CFString, size, nil)
++      let text = emDrawn(text)
 +      let font = emCTFont("AvenirNextCondensed-HeavyItalic", size)
        let line = CTLineCreateWithAttributedString(
          NSAttributedString(
            string: text,
+@@ -89,7 +90,7 @@ extension MailPreview.Page {
+     }
+     caption(title, -height / 2 - 13, 28, paper)
+     caption(detail, height / 2 + 24, 17, paper)
+-    if ready { caption("‹   Back to Bag", height / 2 + 54, 21, mint) }
++    if ready { caption("‹   " + emUI("Back to Bag"), height / 2 + 54, 21, mint) }
+ 
+     let sheet = CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
+     let card = CGPath(roundedRect: sheet, cornerWidth: 15, cornerHeight: 15, transform: nil)
 diff --git a/ios/Packages/Emerald/Sources/Market.swift b/ios/Packages/Emerald/Sources/Market.swift
 index 40337064fc1f724c542b54a570812dcc2658a97a..1eae98047251c820d6f89e2fa5ca301ad0cab3e7 100644
 --- a/ios/Packages/Emerald/Sources/Market.swift
@@ -2681,7 +2982,7 @@ index 5c172de0282ea2499f9626e9f97398acddfe4f5c..7b5574af37dbf1ac71ab954a7e7db68e
          let back = i == page.rows.count && page.back
          button.isHidden = !page.rows.indices.contains(i) && !back
 diff --git a/ios/Packages/Emerald/Sources/MauvilleMan.swift b/ios/Packages/Emerald/Sources/MauvilleMan.swift
-index d79a903188682527385a328db4aa0cc78c1d168a..8bea94c86bf1506c1db60f18e37116208ac8dfd9 100644
+index d79a903188682527385a328db4aa0cc78c1d168a..d9e764d7254c01f02dc04e691899408c0334a352 100644
 --- a/ios/Packages/Emerald/Sources/MauvilleMan.swift
 +++ b/ios/Packages/Emerald/Sources/MauvilleMan.swift
 @@ -14,10 +14,10 @@ final class MauvilleMan {
@@ -2699,6 +3000,15 @@ index d79a903188682527385a328db4aa0cc78c1d168a..8bea94c86bf1506c1db60f18e3711620
        default: return ""
        }
      }
+@@ -54,7 +54,7 @@ final class MauvilleMan {
+     let labels = rows.prefix(Int(s.count)).map { row in
+       var name = mauvilleString(row.label)
+       if row.capacity > 0 { name += "   \(row.quantity)/\(row.capacity)" }
+-      if row.used { name += "   • In use" }
++      if row.used { name += "   • " + emUI("In use") }
+       return name
+     }
+     if page?.mode != s.mode || page?.total != Int(s.total) || !s.ready {
 diff --git a/ios/Packages/Emerald/Sources/MauvilleManHUD.swift b/ios/Packages/Emerald/Sources/MauvilleManHUD.swift
 index f56275914df2ac47f56a403f0098bda5f8ac24a2..65520fd469061993c9a896e79e26b68430f701e7 100644
 --- a/ios/Packages/Emerald/Sources/MauvilleManHUD.swift
@@ -2746,7 +3056,7 @@ index d85d11ef2be66db6bec75fb84b83e307c13dc7f1..cedd87e65fdf1987a57a894e82a1908a
        accessibilityLabel = money.title.capitalized
        accessibilityValue = "\(money.amount) Pokédollars"
 diff --git a/ios/Packages/Emerald/Sources/MysteryGift.swift b/ios/Packages/Emerald/Sources/MysteryGift.swift
-index ef0e2bb5df8544eec0e06369b85fc27363f62f73..6465786243372e46ae7394d9f6ddb7c5cbae60cd 100644
+index ef0e2bb5df8544eec0e06369b85fc27363f62f73..2a34cf8364e7422ce8e95ce5a0270bedefa405e3 100644
 --- a/ios/Packages/Emerald/Sources/MysteryGift.swift
 +++ b/ios/Packages/Emerald/Sources/MysteryGift.swift
 @@ -198,8 +198,7 @@ struct GiftSheet {
@@ -2759,6 +3069,24 @@ index ef0e2bb5df8544eec0e06369b85fc27363f62f73..6465786243372e46ae7394d9f6ddb7c5
        func line(_ value: String) -> CTLine {
          CTLineCreateWithAttributedString(
            NSAttributedString(
+@@ -251,7 +250,7 @@ struct GiftSheet {
+       height: min(44, body.height * 0.32))
+     plate(banner, dark)
+     let title = s.mode == GiftViewer ? page.line(0) : page.title
+-    label(title, banner.insetBy(dx: 7, dy: 0), accent, 25)
++    label(emText(title), banner.insetBy(dx: 7, dy: 0), accent, 25)
+     let lower = CGRect(
+       x: body.minX, y: banner.maxY + 4, width: body.width,
+       height: body.maxY - banner.maxY - 8)
+@@ -374,7 +373,7 @@ struct GiftSheet {
+       if button.hold && hold > 0 {
+         plate(CGRect(x: r.minX, y: r.maxY - 4, width: r.width * min(1, hold), height: 4), red, 2)
+       }
+-      let text = button.hold ? "\(button.label)   (hold)" : button.label
++      let text = emText(button.label) + (button.hold ? "   (\(emUI("hold")))" : "")
+       label(text, r.insetBy(dx: selected ? 24 : 5, dy: 0), selected ? dark : cream, 21)
+     }
+   }
 diff --git a/ios/Packages/Emerald/Sources/NPCTradeHUD.swift b/ios/Packages/Emerald/Sources/NPCTradeHUD.swift
 index 1c70a30faeb2385ff21dc13e06901acd79339afd..45f1adbc628dac270639f8d790c051cbf9810971 100644
 --- a/ios/Packages/Emerald/Sources/NPCTradeHUD.swift
@@ -2791,7 +3119,7 @@ index 1c70a30faeb2385ff21dc13e06901acd79339afd..45f1adbc628dac270639f8d790c051cb
            speech.second.text = lines.count > 1 ? lines[1] : nil
            speech.accessibilityLabel = page.caption
 diff --git a/ios/Packages/Emerald/Sources/NavPages.swift b/ios/Packages/Emerald/Sources/NavPages.swift
-index e369ece7f483099a99490e8fc0f281103b695956..36e59fc63e0e943b4b5e3af3f9c50a37d7b6fa2b 100644
+index e369ece7f483099a99490e8fc0f281103b695956..ff1d5e732d2f13e2509441ae328e6f9cdcd5eff2 100644
 --- a/ios/Packages/Emerald/Sources/NavPages.swift
 +++ b/ios/Packages/Emerald/Sources/NavPages.swift
 @@ -39,43 +39,43 @@ struct NavPage: Equatable {
@@ -2893,7 +3221,15 @@ index e369ece7f483099a99490e8fc0f281103b695956..36e59fc63e0e943b4b5e3af3f9c50a37
            p.enlarged ? "minus.magnifyingglass" : "plus.magnifyingglass", 1
          ))
      case NPInspect:
-@@ -1185,7 +1185,7 @@ enum NavPageArt {
+@@ -550,6 +550,7 @@ extension CGContext {
+     _ text: String, _ rect: CGRect, size: CGFloat, color: CGColor, strong: Bool = false,
+     left: Bool = false
+   ) {
++    let text = emDrawn(text)
+     guard rect.width > 0, rect.height > 0, !text.isEmpty else { return }
+     let font = pageFont(size, strong: strong)
+     let line = CTLineCreateWithAttributedString(
+@@ -1185,7 +1186,7 @@ enum NavPageArt {
      } else if p.person?.species != 0 {
        radar(c, p.traits, in: panel)
        let text = CGRect(x: well.minX, y: well.maxY + 1, width: well.width * 0.37, height: 15)
@@ -2902,7 +3238,7 @@ index e369ece7f483099a99490e8fc0f281103b695956..36e59fc63e0e943b4b5e3af3f9c50a37
        let track = CGRect(
          x: text.maxX + 3, y: well.maxY + 7, width: well.maxX - text.maxX - 9, height: 4)
        c.paint(roundedPath(track, 2), Ink.ink)
-@@ -1250,7 +1250,7 @@ enum NavPageArt {
+@@ -1250,7 +1251,7 @@ enum NavPageArt {
        winner = b.winner
        icon.isHidden = winner != nil
        text.isHidden = winner != nil
@@ -2912,7 +3248,7 @@ index e369ece7f483099a99490e8fc0f281103b695956..36e59fc63e0e943b4b5e3af3f9c50a37
        icon.image = UIImage(
          systemName: b.icon, withConfiguration: UIImage.SymbolConfiguration(weight: .bold))
 diff --git a/ios/Packages/Emerald/Sources/Opening.swift b/ios/Packages/Emerald/Sources/Opening.swift
-index 5b3c83f9c2768bac7b6bbb0f9cdd2e3b72ef9cca..dad8b849ca9ef4b8faf0746a11c3f2768e76b0b5 100644
+index 5b3c83f9c2768bac7b6bbb0f9cdd2e3b72ef9cca..4b807a6f3590164a3c039da5adaa88954fde235f 100644
 --- a/ios/Packages/Emerald/Sources/Opening.swift
 +++ b/ios/Packages/Emerald/Sources/Opening.swift
 @@ -21,11 +21,12 @@ extension OpeningState {
@@ -3099,12 +3435,16 @@ index 5b3c83f9c2768bac7b6bbb0f9cdd2e3b72ef9cca..dad8b849ca9ef4b8faf0746a11c3f276
        let hot = s.value(item.row) == item.value && item.row != 5
        let down = pressed == i
 -      let label = optionChoices[item.row][item.value].uppercased()
-+      let label = emUI(optionChoices[item.row][item.value]).uppercased()
++      let label = emUI(optionChoices[item.row][item.value], in: item.row == 2 ? "style" : "option").uppercased()
        let text = item.row == 5 ? (item.value == 0 ? "‹" : "›") : label
        if hot || down { brush(box, s.cursor == item.row || down) }
        lettering(
-@@ -1391,7 +1397,7 @@ private struct OpeningInk: OpeningFilm {
-       "TYPE \(s.value(5)+1)",
+@@ -1388,10 +1394,10 @@ private struct OpeningInk: OpeningFilm {
+       }
+     }
+     lettering(
+-      "TYPE \(s.value(5)+1)",
++      emUI("TYPE {1}", s.value(5) + 1),
        CGRect(x: before.maxX + side + 2, y: before.minY, width: width - side - 2, height: height),
        size, gold)
 -    ribbon(optionItems.count, "CANCEL", selected: s.cursor == 6)
@@ -3113,7 +3453,7 @@ index 5b3c83f9c2768bac7b6bbb0f9cdd2e3b72ef9cca..dad8b849ca9ef4b8faf0746a11c3f276
  
    // Carry a single detail through the dark between scenes. The cartridge
 diff --git a/ios/Packages/Emerald/Sources/PCItems.swift b/ios/Packages/Emerald/Sources/PCItems.swift
-index 695e9a28d082014d9579d3d5a92e1f359a3c1e2e..de815f6f6cdc8dcc864fb370b8b690348ab4e23f 100644
+index 695e9a28d082014d9579d3d5a92e1f359a3c1e2e..86452b22dd8d47b732f6ee48abe8cd3c095d9299 100644
 --- a/ios/Packages/Emerald/Sources/PCItems.swift
 +++ b/ios/Packages/Emerald/Sources/PCItems.swift
 @@ -29,32 +29,34 @@ struct PCItemsPage: Equatable {
@@ -3230,7 +3570,7 @@ index 695e9a28d082014d9579d3d5a92e1f359a3c1e2e..de815f6f6cdc8dcc864fb370b8b69034
        progress.backgroundColor = ItemInk.gold.cgColor
        layer.addSublayer(progress)
        addSubview(title)
-@@ -1004,7 +1006,7 @@ struct PCItemsLayout {
+@@ -1004,35 +1006,35 @@ struct PCItemsLayout {
          : (p.browsing && p.mode != PCMove ? "Back to " + p.storageTitle : "Cancel")
        secondary.isHidden = true
        primary.isHidden = p.mode == PCConfirm
@@ -3239,9 +3579,11 @@ index 695e9a28d082014d9579d3d5a92e1f359a3c1e2e..de815f6f6cdc8dcc864fb370b8b69034
        switch p.mode {
        case PCList:
          if let item = p.selected {
-@@ -1013,26 +1015,26 @@ struct PCItemsLayout {
+           secondary.isHidden = p.depositing || p.used < 2
+           secondary.set("MOVE")
            if item.stock > 1 {
-             title = "QUANTITY  ·  \(item.name)"
+-            title = "QUANTITY  ·  \(item.name)"
++            title = "\(emUI("QUANTITY"))  ·  \(emItem(item.name))"
            } else if p.operation == PCToss {
 -            title = "REVIEW TOSS"
 +            title = emUI("REVIEW TOSS")
@@ -3433,19 +3775,50 @@ index 6683eb5fb6d30119805df2539c2d255cd22977d5..cb1b23f6b781e294c110fcfb619c389e
        advance.isHidden = !next.canAdvance
        advance.accessibilityValue = next.title
 diff --git a/ios/Packages/Emerald/Sources/PartnerSelect.swift b/ios/Packages/Emerald/Sources/PartnerSelect.swift
-index f6a34ce22f83f8414531737d26e989616914d53b..7c8e4a327f9cf297cc71f4f271737c7f6098948c 100644
+index f6a34ce22f83f8414531737d26e989616914d53b..f5c7c652eab59ede630794521e90d47dc0649b5d 100644
 --- a/ios/Packages/Emerald/Sources/PartnerSelect.swift
 +++ b/ios/Packages/Emerald/Sources/PartnerSelect.swift
-@@ -309,7 +309,7 @@ private struct PartnerInk {
+@@ -47,7 +47,7 @@ final class PartnerSelect {
+     let partner, prompt, confirm, cancel: String
+     let tower: Bool
+     var roster: Bool { phase == PartnerRoster || phase == PartnerArriving }
+-    var heading: String { tower ? partner : "WITH " + partner }
++    var heading: String { tower ? emTrainer(partner) : emUI("WITH {1}", emTrainer(partner)) }
+     let actions: [Action]
+     var departing = false
+ 
+@@ -123,8 +123,8 @@ final class PartnerSelect {
+       guard loadPortraits(members) else { return }
+       let challenge =
+         members.count == 3
+-        ? "Battle order"
+-        : "VS  " + partnerText(lineup.opponent) + "  &  " + partnerText(lineup.opponentB)
++        ? emUI("Battle order")
++        : "VS  " + emTrainer(partnerText(lineup.opponent)) + "  &  " + emTrainer(partnerText(lineup.opponentB))
+       formation = Formation(
+         members: members, partner: partnerText(lineup.partner),
+         challenge: challenge, spread: CGFloat(lineup.spread) / 256)
+@@ -308,8 +308,9 @@ private struct PartnerInk {
+     _ string: String, in b: CGRect, size: CGFloat, color rgb: Int,
      font: String = "AvenirNextCondensed-HeavyItalic", align: CGFloat = 0
    ) {
++    let string = emDrawn(string)
      guard b.width > 0, !string.isEmpty else { return }
 -    let face = CTFontCreateWithName(font as CFString, min(b.height, size * scale), nil)
 +    let face = emCTFont(font, min(b.height, size * scale))
      let line = CTLineCreateWithAttributedString(
        NSAttributedString(
          string: string,
-@@ -883,7 +883,7 @@ struct PartnerSheet {
+@@ -435,7 +436,7 @@ private struct PartnerInk {
+       if column == 0 || !team.partner.isEmpty {
+         let heading = team.partner.isEmpty ? title.offsetBy(dx: 0, dy: header) : label
+         type(
+-          column == 0 ? "YOU" : team.partner, in: heading, size: header * 0.52,
++          column == 0 ? emUI("YOU") : emTrainer(team.partner), in: heading, size: header * 0.52,
+           color: column == 0 ? paper : mint, align: 0.5)
+       }
+       let drift = reduceMotion ? 0 : team.spread * width * 0.045
+@@ -883,7 +884,7 @@ struct PartnerSheet {
        speech.accessibilityTraits = advance ? .button : .staticText
        speech.accessibilityLabel = next.prompt
        speech.accessibilityHint = advance ? (waiting ? "Continue" : "Speed up text") : nil
@@ -3645,7 +4018,7 @@ index 1b99aa05bf0a932707d20f0192fcec9e9cfec513..d6c2d5e2e2ee51c0b871595a9a9b08e1
      info.isHidden = info.text == nil
      for i in keys.indices {
 diff --git a/ios/Packages/Emerald/Sources/PartyTactics.swift b/ios/Packages/Emerald/Sources/PartyTactics.swift
-index 19c6aa2905dd010a94e36052348b1b9d6857a6c3..8c00e4ee844e6e94b747492bb1d482ebc66ac1c2 100644
+index 19c6aa2905dd010a94e36052348b1b9d6857a6c3..76bde7e5a07ffe264194fe92d509c0732afbce22 100644
 --- a/ios/Packages/Emerald/Sources/PartyTactics.swift
 +++ b/ios/Packages/Emerald/Sources/PartyTactics.swift
 @@ -43,17 +43,17 @@ final class PartyTactics {
@@ -3681,6 +4054,15 @@ index 19c6aa2905dd010a94e36052348b1b9d6857a6c3..8c00e4ee844e6e94b747492bb1d482eb
        // The opponent on the screen's left is battler 3. The partner is
        // also a real target. Only a self-selecting move can include its user.
        for i in [3, 1, 0, 2] {
+@@ -70,7 +70,7 @@ final class PartyTactics {
+         guard !mon.absent, mon.mon.hp > 0, i != owner || move.target == 2 else { continue }
+         let name = decode(mon.side == 0 ? mon.mon.nickname : mon.mon.name)
+         let symbol = mon.side == 0 ? "shield.fill" : "scope"
+-        let label = mon.side == 0 ? "Ally · " + name : name
++        let label = (mon.side == 0 ? emUI("Ally") + " · " : "") + emSpecies(name)
+         options.append(Choice(index: i, title: label, symbol: symbol))
+       }
+     default:
 diff --git a/ios/Packages/Emerald/Sources/PartyTacticsHUD.swift b/ios/Packages/Emerald/Sources/PartyTacticsHUD.swift
 index 0d6854bd293fa2fbdb3a8551dacd50c01f51a212..218abb4dfcd4e54a2e9d04591e09827f15cce4c5 100644
 --- a/ios/Packages/Emerald/Sources/PartyTacticsHUD.swift
@@ -3695,7 +4077,7 @@ index 0d6854bd293fa2fbdb3a8551dacd50c01f51a212..218abb4dfcd4e54a2e9d04591e09827f
      for (i, button) in rows.enumerated() {
        button.isHidden = !next.choices.indices.contains(i)
 diff --git a/ios/Packages/Emerald/Sources/PowderJar.swift b/ios/Packages/Emerald/Sources/PowderJar.swift
-index 2a6da4fed44e2a6ca45e757cada39eccb1074204..0a97e998280ded201081a5243958111985be5438 100644
+index 2a6da4fed44e2a6ca45e757cada39eccb1074204..5ee19f4190c4561f06fc092fb893d583f3f2ce0d 100644
 --- a/ios/Packages/Emerald/Sources/PowderJar.swift
 +++ b/ios/Packages/Emerald/Sources/PowderJar.swift
 @@ -8,14 +8,14 @@ final class PowderJar {
@@ -3721,6 +4103,19 @@ index 2a6da4fed44e2a6ca45e757cada39eccb1074204..0a97e998280ded201081a52439581119
        }
      }
  
+@@ -88,10 +88,10 @@ final class PowderJar {
+     var ledger: String
+     switch state.list {
+     case 0, 2, 8: ledger = ""
+-    case 7: ledger = "Powder  \(state.balance)"
++    case 7: ledger = "\(emUI("Powder"))  \(state.balance)"
+     default: ledger = "\(state.balance) BP"
+     }
+-    if state.cost > 0 { ledger += "    Cost  \(state.cost)" }
++    if state.cost > 0 { ledger += "    \(emUI("Cost"))  \(state.cost)" }
+     page = Page(
+       mode: state.mode, prompt: text(state.message), ledger: ledger, labels: labels,
+       list: Int(state.list), count: Int(state.count), first: Int(state.first),
 diff --git a/ios/Packages/Emerald/Sources/PowderJarHUD.swift b/ios/Packages/Emerald/Sources/PowderJarHUD.swift
 index d755ecde83b7481b9dc600b7cb9e7dd70a4e7e51..ce39d06d42e1cfdd206a819975e8c358124867e1 100644
 --- a/ios/Packages/Emerald/Sources/PowderJarHUD.swift
@@ -4080,19 +4475,26 @@ index 779d7b365d77b23418f4e238452cdd285213dd5c..a9d5fe5690b1c754aa61d98f8a54c025
    }
  }
 diff --git a/ios/Packages/Emerald/Sources/StartHUD.swift b/ios/Packages/Emerald/Sources/StartHUD.swift
-index b1947b0f9fa20a1bc8fd282bf09ff434948da6f3..64a8cb2b8f1f6cf30e56688e6a2edaaedf5cca3e 100644
+index b1947b0f9fa20a1bc8fd282bf09ff434948da6f3..d8af89bb1fc994841f7ca806e9698b08fec41f87 100644
 --- a/ios/Packages/Emerald/Sources/StartHUD.swift
 +++ b/ios/Packages/Emerald/Sources/StartHUD.swift
-@@ -53,7 +53,7 @@ final class StartRow: UIButton {
+@@ -49,11 +49,14 @@ final class StartRow: UIButton {
+     if action == 4 {
+       text.text = trainer
+       accessibilityIdentifier = "Trainer card"
++    } else if action == 10 {
++      // Also the name of a move.
++      text.text = emUI("Rest", in: "menu").uppercased()
+     }
    }
  
    func configure(title: String, symbol: String, selected: Bool) {
 -    text.text = title.uppercased()
-+    text.text = emText(title).uppercased()
++    text.text = emLabel(title).uppercased()
      accessibilityIdentifier = title
      accessibilityLabel = title
      accessibilityTraits = selected ? [.button, .selected] : .button
-@@ -76,9 +76,7 @@ final class StartRow: UIButton {
+@@ -76,9 +79,7 @@ final class StartRow: UIButton {
      glyph.frame = CGRect(x: inset, y: (h - icon) / 2, width: icon, height: icon)
      let x = glyph.frame.maxX + 10
      text.frame = CGRect(x: x, y: 0, width: w - x - 35, height: h)
@@ -4103,7 +4505,7 @@ index b1947b0f9fa20a1bc8fd282bf09ff434948da6f3..64a8cb2b8f1f6cf30e56688e6a2edaae
      tick.frame = CGRect(x: w - 32, y: (h - 14) / 2, width: 12, height: 14)
    }
  
-@@ -253,7 +251,7 @@ final class StartHUD: UIView {
+@@ -253,7 +254,7 @@ final class StartHUD: UIView {
      guard last != page else { return }
      let opening = last == nil
      if last?.rows != page.rows { setNeedsLayout() }
@@ -4130,7 +4532,7 @@ index d42e35e3104bc19558aec399a41c96c08b436f30..3c4a4131168c52ea82659391849362b8
  }
  
 diff --git a/ios/Packages/Emerald/Sources/Storage.swift b/ios/Packages/Emerald/Sources/Storage.swift
-index 678c7cd02a96b18a0e0730bf608f8e6fe509889b..5960989e57baf5bb7601786a82c1feb44410aac3 100644
+index 678c7cd02a96b18a0e0730bf608f8e6fe509889b..765a148ca253692b1af795d5b8d45f88244f03a1 100644
 --- a/ios/Packages/Emerald/Sources/Storage.swift
 +++ b/ios/Packages/Emerald/Sources/Storage.swift
 @@ -56,7 +56,7 @@ struct StoragePage: Equatable {
@@ -4155,7 +4557,7 @@ index 678c7cd02a96b18a0e0730bf608f8e6fe509889b..5960989e57baf5bb7601786a82c1feb4
 -    if carrying { return "HOLDING" }
 -    return (party ? "PARTY" : boxName) + String(format: "   ·   %02d", slot + 1)
 +    if carrying { return emUI("HOLDING") }
-+    return (party ? emUI("PARTY") : boxName) + String(format: "   ·   %02d", slot + 1)
++    return (party ? emUI("PARTY") : emText(boxName)) + String(format: "   ·   %02d", slot + 1)
    }
    var heading: String {
 -    if flight != StorageStill { return selected.name }
@@ -4182,8 +4584,31 @@ index 678c7cd02a96b18a0e0730bf608f8e6fe509889b..5960989e57baf5bb7601786a82c1feb4
      }
    }
  }
+@@ -209,14 +210,20 @@ final class StorageMenu {
+         if s.carrying && group.isEmpty { remember(member.species, slot: -1) }
+       }
+     case StorageTags:
+-      let symbols = ["●   CIRCLE", "■   SQUARE", "▲   TRIANGLE", "♥   HEART"]
++      let symbols = [
++        "●   " + emUI("CIRCLE"), "■   " + emUI("SQUARE"), "▲   " + emUI("TRIANGLE"),
++        "♥   " + emUI("HEART"),
++      ]
+       labels =
+         symbols.enumerated().map { i, mark in
+           mark + (member.marks & (1 << i) != 0 ? "   ✓" : "")
+         } + ["OK", "CANCEL"]
+     case StoragePicker:
+       cursor = 1
+-      labels = ["‹   PREVIOUS BOX", "\(boxName)     \(s.filled)/30", "NEXT BOX   ›"]
++      labels = [
++        "‹   " + emUI("PREVIOUS BOX"), "\(emText(boxName))     \(s.filled)/30",
++        emUI("NEXT BOX") + "   ›",
++      ]
+     case StorageAlert:
+       labels = ["OK"]
+     default: break
 diff --git a/ios/Packages/Emerald/Sources/StorageHUD.swift b/ios/Packages/Emerald/Sources/StorageHUD.swift
-index 51fecea7c9b2d3d29c9fdbaafa9b1b5816db6f41..d58a78ecc205eae938acff6ce1e907604e40d7ec 100644
+index 51fecea7c9b2d3d29c9fdbaafa9b1b5816db6f41..ca6a999e24b61ede4d52f6fdf71c731b0553fe2a 100644
 --- a/ios/Packages/Emerald/Sources/StorageHUD.swift
 +++ b/ios/Packages/Emerald/Sources/StorageHUD.swift
 @@ -48,7 +48,7 @@ private final class PCRow: UIControl {
@@ -4209,7 +4634,7 @@ index 51fecea7c9b2d3d29c9fdbaafa9b1b5816db6f41..d58a78ecc205eae938acff6ce1e90760
      quick.isEnabled = p.group.isEmpty
      title.tintColor = p.area == 2 ? PCInk.gold : PCInk.paper
 -    title.setTitle(p.party ? "PARTY" : "\(p.boxName)    \(p.filled)/30", for: .normal)
-+    title.setTitle(p.party ? emUI("PARTY") : "\(p.boxName)    \(p.filled)/30", for: .normal)
++    title.setTitle(p.party ? emUI("PARTY") : "\(emText(p.boxName))    \(p.filled)/30", for: .normal)
      title.accessibilityValue = title.title(for: .normal)
      team.isHidden = p.option < 2
      team.tintColor =
@@ -4359,7 +4784,7 @@ index 0919b53cd7ddeed07cf25403edf105be3fccca8e..b0ae05fbf3dae11c965b51509223228d
      let tint = UIColor(red: CGFloat(screen.titleTint.x), green: CGFloat(screen.titleTint.y),
                         blue: CGFloat(screen.titleTint.z), alpha: 1)
 diff --git a/ios/Packages/Emerald/Sources/TouchInk.swift b/ios/Packages/Emerald/Sources/TouchInk.swift
-index 6e600d14b12277d2aec42ac91f54231f544dbc58..a35962681882989d113d277c3c07739a0af7a8ba 100644
+index 6e600d14b12277d2aec42ac91f54231f544dbc58..7970c1ff42f1d8cd22b5e3e11754ace635eb81e2 100644
 --- a/ios/Packages/Emerald/Sources/TouchInk.swift
 +++ b/ios/Packages/Emerald/Sources/TouchInk.swift
 @@ -101,7 +101,8 @@ final class TouchTag: UIControl {
@@ -4368,7 +4793,7 @@ index 6e600d14b12277d2aec42ac91f54231f544dbc58..a35962681882989d113d277c3c07739a
      self.title = title
 -    word.text = title.uppercased()
 +    word.font = emIsCJK() ? emHeadingFont(25) : TouchInk.lettering(25)
-+    word.text = emUI(title).uppercased()
++    word.text = emDeed(title).uppercased()
      accessibilityLabel = title
      let width = max(104, ceil(word.intrinsicContentSize.width) + 52)
      bounds.size = CGSize(width: width, height: 54)
