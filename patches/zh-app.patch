@@ -209,7 +209,7 @@ index 657b2fb34255efc7126001d9c452d6ebc8e58846..ee1a0e5804f0d98f7680840594851b15
 +  }
 +}
 diff --git a/ios/Console/ArtworkGallery.swift b/ios/Console/ArtworkGallery.swift
-index 8d4373eee41cb6a7ff387b4d60eb774414b11db3..74c52b7b23683b811cc01ed331ef460832039ac1 100644
+index 8d4373eee41cb6a7ff387b4d60eb774414b11db3..664fd2128496ff67437d843de04ce0a3eb6459dd 100644
 --- a/ios/Console/ArtworkGallery.swift
 +++ b/ios/Console/ArtworkGallery.swift
 @@ -1,3 +1,4 @@
@@ -226,6 +226,17 @@ index 8d4373eee41cb6a7ff387b4d60eb774414b11db3..74c52b7b23683b811cc01ed331ef4608
            .font(.caption.weight(.semibold))
            .foregroundStyle(personal ? Color.artworkMint : Color.secondary)
        }
+@@ -71,8 +72,8 @@ struct ArtworkPair: View {
+     .accessibilityElement(children: .ignore)
+     .accessibilityLabel(
+       model.personal
+-        ? "Public and personal artwork for \(model.slot.name)"
+-        : "Public artwork for \(model.slot.name)"
++        ? I18n.ui("Public and personal artwork for {1}", model.slot.name)
++        : I18n.ui("Public artwork for {1}", model.slot.name)
+     )
+     .accessibilityAddTraits(.isImage)
+   }
 @@ -88,13 +89,13 @@ struct ArtworkSummary: View {
        VStack(alignment: .leading, spacing: 12) {
          if review.personal > 0 {
@@ -376,7 +387,7 @@ index 8d4373eee41cb6a7ff387b4d60eb774414b11db3..74c52b7b23683b811cc01ed331ef4608
              .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
            Spacer()
            if let folder = model.preview {
-@@ -301,7 +302,7 @@ struct ArtworkGallery: View {
+@@ -301,10 +302,10 @@ struct ArtworkGallery: View {
                preview = ArtworkPreview(
                  name: model.slot.name, report: report, controller: controller)
              } label: {
@@ -384,7 +395,11 @@ index 8d4373eee41cb6a7ff387b4d60eb774414b11db3..74c52b7b23683b811cc01ed331ef4608
 +              Label(I18n.ui("Preview"), systemImage: "viewfinder")
                  .font(.subheadline.weight(.semibold)).frame(minHeight: 32)
              }.buttonStyle(.bordered).accessibilityLabel(
-               "Preview \(model.slot.name) \(model.slot.detail)")
+-              "Preview \(model.slot.name) \(model.slot.detail)")
++              I18n.ui("Preview {1}", "\(model.slot.name) \(model.slot.detail)"))
+           }
+         }
+       }
 diff --git a/ios/Console/ArtworkReview.swift b/ios/Console/ArtworkReview.swift
 index b94fea228973bb9f194e885056297dd8bca11a2c..954dad7f9258f4c8a708f420a2cbc7d7ce04c568 100644
 --- a/ios/Console/ArtworkReview.swift
@@ -511,7 +526,7 @@ index 46e7c4d919398280feea6f178698df364477f27c..d7c2b02d3072732c60bca84a55aded02
      }
    }
 diff --git a/ios/Console/Enhancements.swift b/ios/Console/Enhancements.swift
-index efc1b889970240ca1ecba2530111a64ea3a70419..cbad12e4dae87ec39c90b64f69233b3456c24eac 100644
+index efc1b889970240ca1ecba2530111a64ea3a70419..321e8fbe4fa70666c8dc278c9930e7ec692565ca 100644
 --- a/ios/Console/Enhancements.swift
 +++ b/ios/Console/Enhancements.swift
 @@ -1,3 +1,4 @@
@@ -688,22 +703,25 @@ index efc1b889970240ca1ecba2530111a64ea3a70419..cbad12e4dae87ec39c90b64f69233b34
              .font(.subheadline).foregroundStyle(.secondary)
          }
        }
-@@ -432,13 +435,13 @@ struct Enhancements: View {
+@@ -432,14 +435,14 @@ struct Enhancements: View {
            Button {
              gallery = GalleryRequest(review: review, package: entry)
            } label: {
 -            Label("Pack contents", systemImage: "list.bullet")
 +            Label(I18n.ui("Pack contents"), systemImage: "list.bullet")
            }
-           .accessibilityLabel("Pack contents for \(title)")
+-          .accessibilityLabel("Pack contents for \(title)")
++          .accessibilityLabel(I18n.ui("Pack contents for {1}", title))
            .accessibilityIdentifier("pack.contents.\(id)")
          }
          Spacer()
 -        Button("Remove", role: .destructive) { removing = id }
+-          .accessibilityLabel("Remove \(title)")
 +        Button(I18n.ui("Remove"), role: .destructive) { removing = id }
-           .accessibilityLabel("Remove \(title)")
++          .accessibilityLabel(I18n.ui("Remove {1}", title))
            .accessibilityIdentifier("Remove")
        }.font(.subheadline.weight(.semibold))
+     }
 @@ -447,28 +450,28 @@ struct Enhancements: View {
  
    private func personal(_ status: ContentStore.Status) -> some View {
@@ -855,8 +873,9 @@ index efc1b889970240ca1ecba2530111a64ea3a70419..cbad12e4dae87ec39c90b64f69233b34
        }.font(.subheadline)
        if let pack = action.transfer, transferred < pack.transferBytes, !stopping {
          ProgressView(value: Double(transferred), total: Double(pack.transferBytes))
-           .accessibilityLabel("Downloading graphics")
+-          .accessibilityLabel("Downloading graphics")
 -        Text("Keep this screen open. Allow about \(size(pack.spaceBytes)) free during installation.")
++          .accessibilityLabel(I18n.ui("Downloading graphics"))
 +        Text(
 +          I18n.ui("Keep this screen open. Allow about {1} free during installation.", size(pack.spaceBytes)))
            .font(.footnote).foregroundStyle(.secondary)
@@ -893,7 +912,7 @@ index efc1b889970240ca1ecba2530111a64ea3a70419..cbad12e4dae87ec39c90b64f69233b34
          }
        }
 diff --git a/ios/Console/Library/CartridgeStage.swift b/ios/Console/Library/CartridgeStage.swift
-index 8e341bc448978bab1ab7cc7c354d974dc9b9c0b1..981cf903b263d246b67a99fcf9e246065da9dd0d 100644
+index 8e341bc448978bab1ab7cc7c354d974dc9b9c0b1..353cf2987ce3f8e81885170ab6348eb4c8974579 100644
 --- a/ios/Console/Library/CartridgeStage.swift
 +++ b/ios/Console/Library/CartridgeStage.swift
 @@ -1,3 +1,4 @@
@@ -901,17 +920,19 @@ index 8e341bc448978bab1ab7cc7c354d974dc9b9c0b1..981cf903b263d246b67a99fcf9e24606
  import SceneKit
  import UIKit
  
-@@ -409,7 +410,7 @@ final class CartridgeStage: UIControl {
+@@ -409,8 +410,8 @@ final class CartridgeStage: UIControl {
    func show(_ item: Cartridge?, animated: Bool) {
      cartridge.isHidden = item == nil
      beam.isHidden = item == nil
 -    caption.text = item.map { "▶   " + $0.title } ?? "Import from Files"
+-    accessibilityLabel = item.map { "Play " + $0.title } ?? "Import a game"
 +    caption.text = item.map { "▶   " + $0.title } ?? I18n.ui("Import from Files")
-     accessibilityLabel = item.map { "Play " + $0.title } ?? "Import a game"
++    accessibilityLabel = item.map { I18n.ui("Play {1}", $0.title) } ?? I18n.ui("Import a game")
      pool.intensity = item == nil ? 0 : 235
      guard let item, lastSlot != item.slot else { return }
+     lastSlot = item.slot
 diff --git a/ios/Console/Library/HoloShelf.swift b/ios/Console/Library/HoloShelf.swift
-index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103649db376 100644
+index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..802c6ade948dec7805a6f37e61c32070e2e2b940 100644
 --- a/ios/Console/Library/HoloShelf.swift
 +++ b/ios/Console/Library/HoloShelf.swift
 @@ -1,4 +1,5 @@
@@ -929,16 +950,31 @@ index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103
      Task { [weak self] in
        do {
          try await Task.detached(priority: .userInitiated) { try surface.load() }.value
-@@ -223,6 +226,8 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+@@ -218,11 +221,22 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+     config.image = UIImage(systemName: symbol)
+     button.configuration = config
+     button.accessibilityIdentifier = label
+-    button.accessibilityLabel = label
++    button.accessibilityLabel = I18n.ui(label)
+     button.addTarget(self, action: selector, for: .touchUpInside)
      view.addSubview(button)
    }
  
-+  @objc private func changeLanguage() { updateActions() }
++  @objc private func changeLanguage() {
++    var icons = [add, closeKey, more, left, right]
++    #if CONSOLE_MODULE
++      icons.append(settings)
++    #endif
++    for icon in icons {
++      icon.accessibilityLabel = icon.accessibilityIdentifier.map { I18n.ui($0) }
++    }
++    updateActions()
++  }
 +
    private func updateActions() {
      let empty = games.isEmpty
      let browsing = ejected && games.count > 1
-@@ -239,11 +244,11 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+@@ -239,30 +253,33 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
      var config = style(true)
      config.image = UIImage(systemName: key.0)
      config.imagePadding = 9
@@ -948,12 +984,20 @@ index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103
      config.attributedTitle = text
      action.configuration = config
 -    let name = item?.coverTitle ?? "Add your first game"
+-    action.accessibilityLabel = empty ? key.1 : (rear ? key.1 : "Play") + " " + name
+-    action.accessibilityIdentifier = action.accessibilityLabel
 +    let name = item?.coverTitle ?? I18n.ui("Add your first game")
-     action.accessibilityLabel = empty ? key.1 : (rear ? key.1 : "Play") + " " + name
-     action.accessibilityIdentifier = action.accessibilityLabel
++    let deed = empty || rear ? key.1 : "Play"
++    action.accessibilityLabel = empty ? I18n.ui(deed) : I18n.ui(deed) + " " + name
++    action.accessibilityIdentifier = empty ? deed : deed + " " + name
      plate.accessibilityLabel =
-@@ -252,13 +257,13 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
-       : ejected ? "Cartridge out" : rear ? "Cartridge in slot" : "Handheld, " + name
+       empty
+-      ? "Empty handheld"
+-      : ejected ? "Cartridge out" : rear ? "Cartridge in slot" : "Handheld, " + name
++      ? I18n.ui("Empty handheld")
++      : ejected
++        ? I18n.ui("Cartridge out")
++        : rear ? I18n.ui("Cartridge in slot") : I18n.ui("Handheld, {1}", name)
      titleLabel.text = name
      if empty {
 -      detail.text = "Select your ROM in Files."
@@ -970,7 +1014,12 @@ index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103
      } else {
        detail.text = nil
      }
-@@ -807,12 +812,12 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+-    flip.accessibilityLabel = rear ? "Show screen" : "Turn over"
++    flip.accessibilityLabel = I18n.ui(rear ? "Show screen" : "Turn over")
+     flip.isHidden = empty || browsing
+     more.isHidden = empty || browsing || item?.study == true || item?.rescuePreview == true
+     left.isHidden = !browsing
+@@ -807,12 +824,12 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
          let item = games[i]
          let menu = UIAlertController(title: item.title, message: nil, preferredStyle: .actionSheet)
          menu.addAction(
@@ -986,7 +1035,7 @@ index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103
          menu.popoverPresentationController?.sourceView = more
          present(menu, animated: true)
          return
-@@ -853,8 +858,8 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+@@ -853,8 +870,8 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
        #endif
      } catch {
        let alert = UIAlertController(
@@ -997,7 +1046,7 @@ index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103
        controller.dismiss(animated: true) { [weak self] in self?.present(alert, animated: true) }
      }
    }
-@@ -920,8 +925,8 @@ extension Shelf {
+@@ -920,8 +937,8 @@ extension Shelf {
        } catch {
          if current() == nil { page?.closedForSaveManagement() }
          let alert = UIAlertController(
@@ -1009,7 +1058,7 @@ index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103
          return false
        }
 diff --git a/ios/Console/Library/Library.swift b/ios/Console/Library/Library.swift
-index 7162835620c234280c613604b34c80f614c2b7ac..80189d2391853ead2daa89b65945916cf2685982 100644
+index 7162835620c234280c613604b34c80f614c2b7ac..305833e9e730280025ba070cded92778312c98f2 100644
 --- a/ios/Console/Library/Library.swift
 +++ b/ios/Console/Library/Library.swift
 @@ -1,4 +1,5 @@
@@ -1036,6 +1085,15 @@ index 7162835620c234280c613604b34c80f614c2b7ac..80189d2391853ead2daa89b65945916c
        games.append(Cartridge(url: url, digest: id, title: name))
      }
      return games
+@@ -256,7 +257,7 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
+         }, for: .touchUpInside)
+     #endif
+     for (button, symbol, label) in buttons {
+-      button.accessibilityLabel = label
++      button.accessibilityLabel = I18n.ui(label)
+       button.tintColor = pearl
+       button.backgroundColor = pearl.withAlphaComponent(0.09)
+       button.setImage(UIImage(systemName: symbol), for: .normal)
 @@ -278,7 +279,7 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
      arranging = true
      index = games.firstIndex(where: { $0.slot == slot }) ?? 0
@@ -1057,6 +1115,15 @@ index 7162835620c234280c613604b34c80f614c2b7ac..80189d2391853ead2daa89b65945916c
        cell.highlight(false)
      } else {
        let game = games[path.row]
+@@ -372,7 +373,7 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
+           button.setImage(UIImage(systemName: "sparkles"), for: .normal)
+           button.tintColor = mintLight
+           button.frame.size = CGSize(width: 44, height: 44)
+-          button.accessibilityLabel = "Enhancements for " + game.title
++          button.accessibilityLabel = I18n.ui("Enhancements for {1}", game.title)
+           button.accessibilityIdentifier = "pack.settings." + game.digest
+           cell.accessoryView = button
+         }
 @@ -381,7 +382,7 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
        cell.detail.text =
          game.study
@@ -1087,7 +1154,7 @@ index 7162835620c234280c613604b34c80f614c2b7ac..80189d2391853ead2daa89b65945916c
      }
    }
 diff --git a/ios/Console/Library/SaveBackup.swift b/ios/Console/Library/SaveBackup.swift
-index 7ed667ce9270b65707d87775167470d561f9e4a1..024650fcf06dad0d33790deb95544f425ba138fa 100644
+index 7ed667ce9270b65707d87775167470d561f9e4a1..241ae2d8e3af9be8c9574225f0e66d1ffb4322b4 100644
 --- a/ios/Console/Library/SaveBackup.swift
 +++ b/ios/Console/Library/SaveBackup.swift
 @@ -1,6 +1,7 @@
@@ -1330,6 +1397,15 @@ index 7ed667ce9270b65707d87775167470d561f9e4a1..024650fcf06dad0d33790deb95544f42
                  Text(record.date.formatted(date: .abbreviated, time: .standard))
                  Text(record.saved.detail)
                }
+@@ -859,7 +860,7 @@ private final class Folder {
+             .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 18))
+           }
+           .buttonStyle(.plain)
+-          .accessibilityHint("Review restore options")
++          .accessibilityHint(I18n.ui("Review restore options"))
+         }
+       }
+     }
 @@ -867,29 +868,29 @@ private final class Folder {
      @ViewBuilder private func actions(_ prompt: Prompt) -> some View {
        switch prompt {
@@ -1493,7 +1569,7 @@ index 66b61c5dd3422fd7a498d6dd0cad370b3fc06a65..76b0443e165f27fb7cfee7393f65edd4
      }
    }
 diff --git a/ios/Console/PersonalBrowser.swift b/ios/Console/PersonalBrowser.swift
-index 95268f8f466c1bcba5724988a9c20ce04edddc54..b6f7781f53da12148b5c79485fce70e7beb8365f 100644
+index 95268f8f466c1bcba5724988a9c20ce04edddc54..b43f95ae41fee685b633081171f4e34c5451326b 100644
 --- a/ios/Console/PersonalBrowser.swift
 +++ b/ios/Console/PersonalBrowser.swift
 @@ -1,3 +1,4 @@
@@ -1796,7 +1872,14 @@ index 95268f8f466c1bcba5724988a9c20ce04edddc54..b6f7781f53da12148b5c79485fce70e7
            }
        }.padding().background(.thinMaterial)
      }
-@@ -523,19 +524,19 @@ private struct MatchBrowser: View {
+@@ -517,25 +518,25 @@ private struct MatchBrowser: View {
+         Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+           .font(.title2).frame(width: 44, height: 44)
+       }
+-      .accessibilityLabel((chosen ? "Deselect " : "Select ") + item.filename)
++      .accessibilityLabel(I18n.ui(chosen ? "Deselect {1}" : "Select {1}", item.filename))
+       Button {
+         editing = item
        } label: {
          HStack {
            VStack(alignment: .leading, spacing: 4) {
@@ -1951,7 +2034,16 @@ index 95268f8f466c1bcba5724988a9c20ce04edddc54..b6f7781f53da12148b5c79485fce70e7
          }.artworkAction().disabled(included.isEmpty)
        }.padding().background(.thinMaterial)
      }
-@@ -743,14 +749,14 @@ private struct MotionBrowser: View {
+@@ -734,7 +740,7 @@ private struct MotionBrowser: View {
+           } label: {
+             Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+               .font(.title2).frame(width: 44, height: 44)
+-          }.accessibilityLabel((chosen ? "Exclude " : "Include ") + name)
++          }.accessibilityLabel(I18n.ui(chosen ? "Exclude {1}" : "Include {1}", name))
+         }
+       }
+       Text(item.path).lineLimit(2).truncationMode(.middle).font(.caption).foregroundStyle(
+@@ -743,26 +749,26 @@ private struct MotionBrowser: View {
          Text(model.report.status.label).font(.subheadline.bold())
            .foregroundStyle(model.report.status == .full ? Color.artworkMint : Color.orange)
          if !model.report.note.isEmpty {
@@ -1969,7 +2061,12 @@ index 95268f8f466c1bcba5724988a9c20ce04edddc54..b6f7781f53da12148b5c79485fce70e7
                    return
                  }
                  show(ArtworkPreview(name: name, report: model.report, controller: controller))
-@@ -762,7 +768,7 @@ private struct MotionBrowser: View {
+               }
+-            }.buttonStyle(.bordered).accessibilityLabel("Preview \(name)")
++            }.buttonStyle(.bordered).accessibilityLabel(I18n.ui("Preview {1}", name))
+             Spacer()
+             Text(artworkSize(model.bytes)).font(.caption.monospacedDigit()).foregroundStyle(
+               .secondary)
            }
          }
        } else {
@@ -2089,6 +2186,78 @@ index 1be508cd29a1c9658388d0a7569d6c6cfa5520db..ceb89853f02bd8a8107b886a640c7a14
          "CFBundleDisplayName": "$(INFOPLIST_KEY_CFBundleDisplayName)",
          "CFBundleExecutable": "$(EXECUTABLE_NAME)",
          "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
+diff --git a/ios/Packages/Grove/Package.swift b/ios/Packages/Grove/Package.swift
+index f26810a0fe9ebe7648693f12c1cef375c05b5abc..582cae259637fb41a870e4b00473f90d9302ae7d 100644
+--- a/ios/Packages/Grove/Package.swift
++++ b/ios/Packages/Grove/Package.swift
+@@ -34,6 +34,7 @@ public enum GrovePackage: GamePackage {
+   {
+     let scene = GroveController()
+     scene.openShelf = openShelf
++    scene.words = { I18n.ui($0) }
+     do {
+       let appearance = try read(content)
+       guard game.digest == revision else { throw CocoaError(.fileReadCorruptFile) }
+diff --git a/ios/Packages/Grove/Sources/Grove.swift b/ios/Packages/Grove/Sources/Grove.swift
+index 2045ca86625f2d2ce68f324e1f75504b72fe058b..e22a020d5dcfae84a354dcf381e98275240fb324 100644
+--- a/ios/Packages/Grove/Sources/Grove.swift
++++ b/ios/Packages/Grove/Sources/Grove.swift
+@@ -128,6 +128,8 @@ private struct Garden {
+   var finish: (() throws -> Void)?
+   var failure: Error?
+   var flower = Blossom.sunrise
++  /// The app puts its own language here.
++  var words: (String) -> String = { $0 }
+   private var garden: Garden?
+   private var screen: MTKView?
+   private var state = GardenState()
+@@ -192,24 +194,24 @@ private struct Garden {
+     }
+     if let openShelf {
+       let shelf = UIButton(type: .system)
+-      place(shelf, "square.grid.2x2.fill", "Library") { [weak self] in
++      place(shelf, "square.grid.2x2.fill", words("Library")) { [weak self] in
+         self?.suspend()
+         openShelf()
+       }
+       shelf.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16)
+         .isActive = true
+     }
+-    place(mode, "cube", "Inspect normals") { [weak self] in
++    place(mode, "cube", words("Inspect normals")) { [weak self] in
+       guard let self else { return }
+       self.inspecting.toggle()
+-      self.mode.accessibilityValue = self.inspecting ? "Normals" : "Sunlight"
++      self.mode.accessibilityValue = self.words(self.inspecting ? "Normals" : "Sunlight")
+       self.mode.setImage(
+         UIImage(systemName: self.inspecting ? "sun.max.fill" : "cube"), for: .normal)
+     }
+     mode.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16)
+       .isActive = true
+     if failure == nil {
+-      counter.text = "  Guide the bee to the flower  "
++      counter.text = "  " + words("Guide the bee to the flower") + "  "
+       counter.font = .systemFont(ofSize: 15, weight: .semibold)
+       counter.backgroundColor = mode.backgroundColor
+       counter.textColor = .white
+@@ -231,7 +233,7 @@ private struct Garden {
+     let label = UILabel(frame: view.bounds.insetBy(dx: 24, dy: 90))
+     label.textColor = .white
+     label.numberOfLines = 0
+-    label.text = "Grove could not open. \(error)"
++    label.text = words("Grove could not open.") + " \(error)"
+     view.addSubview(label)
+   }
+ 
+@@ -278,7 +280,7 @@ private struct Garden {
+       }
+       if state.flower != previous.flower {
+         visits += 1
+-        counter.text = "  Pollinated  ·  \(visits)  "
++        counter.text = "  " + words("Pollinated") + "  ·  \(visits)  "
+         pulse = 1
+       }
+       pulse = max(0, pulse - 0.025)
 diff --git a/ios/Platform/Engine/I18n.swift b/ios/Platform/Engine/I18n.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d8864a31e
@@ -2727,9 +2896,27 @@ index 8a63a244138e0856f51e6325df976f783b2ac336..4198de83e300d00592bec4c7e0d47b63
      saved = try? QuickResume.digest(battery)
      Self.owner = self
 diff --git a/ios/Platform/Host/Player.swift b/ios/Platform/Host/Player.swift
-index cd241aeeaed88c16850f72f35886d28c59bcbc0b..79d37fffaea5c30d0b315fccb41efd1c827fae34 100644
+index cd241aeeaed88c16850f72f35886d28c59bcbc0b..6ee24e768053c1279f9d77d48c73de53b279f412 100644
 --- a/ios/Platform/Host/Player.swift
 +++ b/ios/Platform/Host/Player.swift
+@@ -403,7 +403,7 @@ public enum GameAudioSession {
+           face.isHidden = true
+           addSubview(face)
+           addSubview(cap)
+-          accessibilityLabel = name.capitalized
++          accessibilityLabel = name == "library" ? I18n.ui("Library") : name.capitalized
+         }
+         required init?(coder: NSCoder) { fatalError() }
+         override var isHighlighted: Bool {
+@@ -439,7 +439,7 @@ public enum GameAudioSession {
+         controls.addSubview(cross)
+         controls.addSubview(adaptiveCross)
+         adaptiveCross.addSubview(pad)
+-        console.screen.accessibilityLabel = "Original display"
++        console.screen.accessibilityLabel = I18n.ui("Original display")
+         console.screen.isAccessibilityElement = true
+         cross.changed = { [weak console] v in
+           console?.press(16, v.x > 0.4)
 @@ -638,9 +638,9 @@ struct Player: View {
        }
      }
@@ -2742,3 +2929,47 @@ index cd241aeeaed88c16850f72f35886d28c59bcbc0b..79d37fffaea5c30d0b315fccb41efd1c
      } message: {
        Text(errorText ?? "")
      }
+@@ -718,7 +718,7 @@ struct Player: View {
+                   RoundedRectangle(cornerRadius: 14).stroke(Ink.brass.opacity(0.7), lineWidth: 1))
+               }
+               .buttonStyle(.plain).frame(maxWidth: wide ? centerWidth : 520)
+-              .accessibilityHint("Advance text")
++              .accessibilityHint(I18n.ui("Advance text"))
+             } else if let panel {
+               dock(panel, size: geo.size, wide: wide, ratio: ratio, centerWidth: centerWidth)
+             } else if full || console.mode == .stage {
+@@ -742,14 +742,14 @@ struct Player: View {
+         } label: {
+           Image(systemName: "chevron.backward").frame(width: 44, height: 44)
+         }
+-        .accessibilityLabel("Library")
++        .accessibilityLabel(I18n.ui("Library"))
+         if enhanced {
+           Button {
+             expanded.toggle()
+           } label: {
+             Image(systemName: expanded ? "cube" : "rectangle.expand.vertical")
+               .frame(width: 44, height: 44)
+-          }.accessibilityLabel(expanded ? "Show 3D" : "Show original")
++          }.accessibilityLabel(I18n.ui(expanded ? "Show 3D" : "Show original"))
+         }
+       }.buttonStyle(.plain).foregroundStyle(Ink.paper)
+         .background(Ink.night.opacity(0.78), in: Capsule())
+@@ -822,7 +822,7 @@ struct Player: View {
+         }
+         .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
+         .onTapGesture { if console.mode != .video { expanded.toggle() } }
+-        .accessibilityLabel("Original display")
++        .accessibilityLabel(I18n.ui("Original display"))
+     }
+ 
+     private func controls(wide: Bool) -> some View {
+@@ -840,7 +840,7 @@ struct Player: View {
+           .background(Ink.night.opacity(0.76), in: Circle())
+           .shadow(color: .black.opacity(0.3), radius: 5, y: 3)
+           .contentShape(Rectangle())
+-          .accessibilityLabel("Direction pad")
++          .accessibilityLabel(I18n.ui("Direction pad"))
+           .gesture(
+             DragGesture(minimumDistance: 0).onChanged { touch in
+               let x = touch.location.x - 63
