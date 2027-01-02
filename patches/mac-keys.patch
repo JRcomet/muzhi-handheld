@@ -1,25 +1,27 @@
 diff --git a/ios/Console/AppSettings.swift b/ios/Console/AppSettings.swift
-index c4f1b8f..f4846ab 100644
+index ee1a0e5804f0d98f7680840594851b15f9002172..a79a9cf16b734edaee349d75dea23e145cd0f8e9 100644
 --- a/ios/Console/AppSettings.swift
 +++ b/ios/Console/AppSettings.swift
-@@ -111,6 +111,9 @@ private struct AppSettings: View {
+@@ -122,6 +122,9 @@ private struct AppSettings: View {
              )
            }
          }
 +        #if targetEnvironment(macCatalyst)
-+          KeyRows()
++          KeyRows(language: language)
 +        #endif
          Section(ConsoleBrand.title) {
            if let installed = updates.installed {
-             LabeledContent("Version", value: installed.description)
-@@ -132,3 +135,124 @@ private struct AppSettings: View {
-     }
+             LabeledContent(I18n.ui("Version"), value: installed.description)
+@@ -208,3 +211,120 @@ private struct LanguageSection: View {
+     notice = message
    }
  }
 +
 +#if targetEnvironment(macCatalyst)
 +  /// The keys for a game. Click one, then press the key that should replace it.
 +  private struct KeyRows: View {
++    /// A new language draws the rows again.
++    let language: String
 +    private struct Slot: Equatable {
 +      let action: MacInput.Action
 +      /// Nothing here means the slot adds another key.
@@ -36,7 +38,7 @@ index c4f1b8f..f4846ab 100644
 +            Text(title(action))
 +            Spacer(minLength: 12)
 +            if let slot = editing, slot.action == action, let key = slot.key {
-+              Button(say("删除", "Remove"), role: .destructive) {
++              Button(I18n.ui("Remove"), role: .destructive) {
 +                MacInput.remove(key, from: action)
 +                finish()
 +              }
@@ -46,18 +48,16 @@ index c4f1b8f..f4846ab 100644
 +            if row.count < MacInput.room { chip(Slot(action: action, key: nil)) }
 +          }
 +        }
-+        Button(say("恢复默认键位", "Restore default keys")) {
++        Button(I18n.ui("Restore default keys")) {
 +          MacInput.restore()
 +          finish()
 +        }
 +      } header: {
-+        Text(say("键盘", "Keyboard"))
++        Text(I18n.ui("Keyboard"))
 +      } footer: {
 +        Text(
-+          say(
-+            "点一个键，再按键盘上的新键，就换掉它。点 + 可以多加一个键。Esc 固定用来回到游戏库，改键时按它是取消。",
-+            "Click a key, then press the new one to replace it. Click + to add another. Esc always opens the library, and cancels here."
-+          ))
++          I18n.ui("Click a key, then press the new one to replace it. Click + to add another. Esc always opens the library, and cancels here.")
++        )
 +      }
 +    }
 +
@@ -67,7 +67,7 @@ index c4f1b8f..f4846ab 100644
 +      return Button {
 +        editing = waiting ? nil : slot
 +      } label: {
-+        Text(waiting ? say("按新键…", "Press a key…") : name)
++        Text(waiting ? I18n.ui("Press a key…") : name)
 +          .font(.system(.callout, design: .rounded).weight(.medium))
 +          .frame(minWidth: 30, minHeight: 22)
 +      }
@@ -92,22 +92,18 @@ index c4f1b8f..f4846ab 100644
 +
 +    private func title(_ action: MacInput.Action) -> String {
 +      switch action {
-+      case .up: return say("上", "Up")
-+      case .down: return say("下", "Down")
-+      case .left: return say("左", "Left")
-+      case .right: return say("右", "Right")
-+      case .a: return say("A 键", "A")
-+      case .b: return say("B 键", "B")
-+      case .l: return say("L 键", "L")
-+      case .r: return say("R 键", "R")
++      case .up: return I18n.ui("Up")
++      case .down: return I18n.ui("Down")
++      case .left: return I18n.ui("Left")
++      case .right: return I18n.ui("Right")
++      case .a: return I18n.ui("A button")
++      case .b: return I18n.ui("B button")
++      case .l: return I18n.ui("L button")
++      case .r: return I18n.ui("R button")
 +      case .start: return "Start"
 +      case .select: return "Select"
-+      case .view: return say("切换 3D 和原版", "3D or original")
++      case .view: return I18n.ui("3D or original")
 +      }
-+    }
-+
-+    private func say(_ chinese: String, _ english: String) -> String {
-+      Locale.preferredLanguages.first?.hasPrefix("zh") == true ? chinese : english
 +    }
 +  }
 +
@@ -138,7 +134,7 @@ index c4f1b8f..f4846ab 100644
 +  }
 +#endif
 diff --git a/ios/Platform/Host/MacInput.swift b/ios/Platform/Host/MacInput.swift
-index 0c048a4..26a8ce3 100644
+index 0c048a4545e688402b7ae0bb929629ed62c9589c..26a8ce3e642ec2425afc5c37df657642fd6e7ca9 100644
 --- a/ios/Platform/Host/MacInput.swift
 +++ b/ios/Platform/Host/MacInput.swift
 @@ -16,24 +16,140 @@

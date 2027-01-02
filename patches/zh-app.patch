@@ -1,0 +1,2744 @@
+diff --git a/ios/Console/AppSettings.swift b/ios/Console/AppSettings.swift
+index 657b2fb34255efc7126001d9c452d6ebc8e58846..ee1a0e5804f0d98f7680840594851b15f9002172 100644
+--- a/ios/Console/AppSettings.swift
++++ b/ios/Console/AppSettings.swift
+@@ -1,4 +1,5 @@
+ import Combine
++import PlatformKit
+ import SwiftUI
+ import UIKit
+ 
+@@ -18,7 +19,7 @@ final class AppSettingsButton: UIButton {
+     accessibilityIdentifier = "Settings"
+     subscription = AppUpdates.shared.$badge.sink { [weak self] offered in
+       dot.isHidden = !offered
+-      self?.accessibilityValue = offered ? "App update available" : nil
++      self?.accessibilityValue = offered ? I18n.ui("App update available") : nil
+     }
+   }
+ 
+@@ -36,14 +37,18 @@ final class AppSettingsButton: UIButton {
+ private struct AppSettings: View {
+   @ObservedObject var updates: AppUpdates
+   @Environment(\.dismiss) private var dismiss
++  @State private var language = I18n.shared.selectedCode
+ 
+   var body: some View {
++    // Reading it here draws the whole sheet again in the new language.
++    let _ = language
+     NavigationStack {
+       Form {
++        LanguageSection(selected: $language)
+         if let release = updates.release {
+           Section {
+             Label(
+-              "Version \(release.version.description) available",
++              I18n.ui("Version {1} available", release.version.description),
+               systemImage: "arrow.up.circle.fill"
+             )
+             .font(.headline)
+@@ -52,40 +57,40 @@ private struct AppSettings: View {
+               .fixedSize(horizontal: false, vertical: true)
+               .textSelection(.enabled)
+             Link(destination: release.page) {
+-              Label("Get Update", systemImage: "arrow.up.right.square")
++              Label(I18n.ui("Get Update"), systemImage: "arrow.up.right.square")
+             }
+-            DisclosureGroup("Update instructions") {
++            DisclosureGroup(I18n.ui("Update instructions")) {
+               if updates.channel == .ipa {
+                 Text(
+-                  "Download the new IPA on your computer. Keep the app installed and sideload over it with the same Apple Account and bundle identifier to keep your games and saves."
++                  I18n.ui("Download the new IPA on your computer. Keep the app installed and sideload over it with the same Apple Account and bundle identifier to keep your games and saves.")
+                 )
+               } else {
+                 Text(
+-                  "Open the release on your Mac and unzip its source. Run ./setup, then open the project in Xcode."
++                  I18n.ui("Open the release on your Mac and unzip its source. Run ./setup, then open the project in Xcode.")
+                 )
+                 Text(
+-                  "Keep the app installed. Choose the same team and bundle identifier, then run it on this iPhone to keep your games and saves."
++                  I18n.ui("Keep the app installed. Choose the same team and bundle identifier, then run it on this iPhone to keep your games and saves.")
+                 )
+               }
+             }
+             if updates.badge {
+-              Button("Remind Me Later") {
++              Button(I18n.ui("Remind Me Later")) {
+                 updates.remindLater()
+                 dismiss()
+               }
+             }
+           } header: {
+-            Text("What’s new")
++            Text(I18n.ui("What’s new"))
+           } footer: {
+             if !updates.badge {
+-              Text("These notes stay here. The badge will return for a newer version.")
++              Text(I18n.ui("These notes stay here. The badge will return for a newer version."))
+             }
+           }
+         }
+         if updates.canCheck {
+           Section {
+             Toggle(
+-              "Check automatically",
++              I18n.ui("Check automatically"),
+               isOn: Binding(
+                 get: { updates.automatic },
+                 set: { enabled in
+@@ -96,45 +101,110 @@ private struct AppSettings: View {
+               Task { await updates.check(manual: true) }
+             } label: {
+               HStack {
+-                Text("Check for Updates")
++                Text(I18n.ui("Check for Updates"))
+                 Spacer()
+                 if updates.status == .checking { ProgressView() }
+               }
+             }
+             .disabled(updates.status == .checking)
+             if updates.status == .unavailable {
+-              Text("Couldn’t check GitHub. Try again later.")
++              Text(I18n.ui("Couldn’t check GitHub. Try again later."))
+                 .foregroundStyle(.secondary)
+             } else if updates.status == .checked && updates.release == nil {
+-              Text("You have the latest compatible version.")
++              Text(I18n.ui("You have the latest compatible version."))
+                 .foregroundStyle(.secondary)
+             }
+           } header: {
+-            Text("App updates")
++            Text(I18n.ui("App updates"))
+           } footer: {
+             Text(
+-              "Check GitHub at launch up to once a day. A badge appears here when a stable release is available. You choose when to update."
++              I18n.ui("Check GitHub at launch up to once a day. A badge appears here when a stable release is available. You choose when to update.")
+             )
+           }
+         }
+         Section(ConsoleBrand.title) {
+           if let installed = updates.installed {
+-            LabeledContent("Version", value: installed.description)
++            LabeledContent(I18n.ui("Version"), value: installed.description)
+           }
+-          LabeledContent("Build", value: updates.build)
++          LabeledContent(I18n.ui("Build"), value: updates.build)
+           if updates.channel == .development {
+-            Text("Development build").foregroundStyle(.secondary)
++            Text(I18n.ui("Development build")).foregroundStyle(.secondary)
+           }
+         }
+       }
+       .tint(.mint)
+-      .navigationTitle("Settings")
++      .navigationTitle(I18n.ui("Settings"))
+       .navigationBarTitleDisplayMode(.inline)
+       .toolbar {
+         ToolbarItem(placement: .confirmationAction) {
+-          Button("Done") { dismiss() }
++          Button(I18n.ui("Done")) { dismiss() }
+         }
+       }
+     }
+   }
+ }
++
++private struct LanguageSection: View {
++  @Binding var selected: String
++  @State private var packs = I18n.shared.availablePacks
++  @State private var importing = false
++  @State private var notice: (text: String, failed: Bool)?
++
++  var body: some View {
++    Section {
++      Picker(
++        I18n.ui("Display language"),
++        selection: Binding(
++          get: { selected },
++          set: {
++            I18n.shared.setLanguage($0)
++            notice = nil
++            selected = $0
++          })
++      ) {
++        Text(I18n.ui("Follow System")).tag("auto")
++        ForEach(packs) { Text($0.nativeName).tag($0.code) }
++      }
++      Button {
++        importing = true
++      } label: {
++        Label(I18n.ui("Import language pack (.json)"), systemImage: "square.and.arrow.down")
++      }
++      ForEach(packs.filter(\.isExternal)) { pack in
++        HStack {
++          Text(I18n.ui("Imported: {1}", pack.nativeName))
++          Spacer()
++          Button(I18n.ui("Remove"), role: .destructive) {
++            I18n.shared.removePack(pack.code)
++            update(nil)
++          }
++          .buttonStyle(.borderless)
++        }
++      }
++      if let notice {
++        Text(notice.text).font(.footnote).foregroundStyle(notice.failed ? .orange : .mint)
++      }
++    } header: {
++      Text(I18n.ui("Language"))
++    } footer: {
++      Text(
++        I18n.ui(
++          "Menus, battles and names appear in your language over the original game. Story dialogue needs an imported pack."
++        ))
++    }
++    .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
++      do {
++        let pack = try I18n.shared.importPack(from: result.get())
++        update((I18n.ui("Imported: {1}", pack.nativeName), false))
++      } catch {
++        if (error as? CocoaError)?.code != .userCancelled { update((error.localizedDescription, true)) }
++      }
++    }
++  }
++
++  private func update(_ message: (text: String, failed: Bool)?) {
++    packs = I18n.shared.availablePacks
++    selected = I18n.shared.selectedCode
++    notice = message
++  }
++}
+diff --git a/ios/Console/ArtworkGallery.swift b/ios/Console/ArtworkGallery.swift
+index 8d4373eee41cb6a7ff387b4d60eb774414b11db3..74c52b7b23683b811cc01ed331ef460832039ac1 100644
+--- a/ios/Console/ArtworkGallery.swift
++++ b/ios/Console/ArtworkGallery.swift
+@@ -1,3 +1,4 @@
++import PlatformKit
+ import SwiftUI
+ 
+ /// Load only the portraits that are on screen. The URL includes the installed
+@@ -52,7 +53,7 @@ struct ArtworkPair: View {
+     VStack(spacing: 6) {
+       ModelPortrait(url: url, personal: personal, side: side)
+       if labelled {
+-        Text(personal ? "Yours" : "Public")
++        Text(personal ? I18n.ui("Yours") : I18n.ui("Public"))
+           .font(.caption.weight(.semibold))
+           .foregroundStyle(personal ? Color.artworkMint : Color.secondary)
+       }
+@@ -88,13 +89,13 @@ struct ArtworkSummary: View {
+       VStack(alignment: .leading, spacing: 12) {
+         if review.personal > 0 {
+           VStack(alignment: .leading, spacing: 4) {
+-            Text("\(review.standard) of \(review.standardTotal) regular models replaced")
++            Text(I18n.ui("{1} of {2} regular models replaced", review.standard, review.standardTotal))
+               .font(.headline).monospacedDigit()
+             let variants = review.personal - review.standard
+             if variants > 0 {
+               Text(
+                 variants == 1
+-                  ? "Plus 1 alternate appearance" : "Plus \(variants) alternate appearances"
++                  ? I18n.ui("Plus 1 alternate appearance") : I18n.ui("Plus {1} alternate appearances", variants)
+               )
+               .font(.subheadline).foregroundStyle(.secondary)
+             }
+@@ -105,15 +106,15 @@ struct ArtworkSummary: View {
+               .multilineTextAlignment(.center)
+           }.frame(maxWidth: .infinity).padding(.vertical, 5)
+           if !active {
+-            Text("Classic is on. Switch to 3D to use your models.").font(.subheadline)
++            Text(I18n.ui("Classic is on. Switch to 3D to use your models.")).font(.subheadline)
+           }
+         } else {
+           HStack(spacing: 14) {
+             ArtworkPair(model: model, side: 76, labelled: false)
+               .accessibilityIdentifier("pack.example")
+             VStack(alignment: .leading, spacing: 4) {
+-              Text(model.slot.name + " · Public substitute").font(.subheadline.weight(.semibold))
+-              Text("Add your own models to replace the public characters. The rest stay playable.")
++              Text(model.slot.name + " · " + I18n.ui("Public substitute")).font(.subheadline.weight(.semibold))
++              Text(I18n.ui("Add your own models to replace the public characters. The rest stay playable."))
+                 .font(.subheadline).foregroundStyle(.secondary)
+             }
+           }
+@@ -121,7 +122,7 @@ struct ArtworkSummary: View {
+         Button(action: browse) {
+           HStack {
+             Label(
+-              review.personal > 0 ? "Compare models" : "Browse public models",
++              review.personal > 0 ? I18n.ui("Compare models") : I18n.ui("Browse public models"),
+               systemImage: "square.grid.2x2")
+             Spacer()
+             Image(systemName: "chevron.right").font(.caption.bold())
+@@ -181,29 +182,29 @@ struct ArtworkGallery: View {
+           if let package {
+             Text(package.title).font(.headline).lineLimit(3).truncationMode(.middle)
+             if !package.models.isEmpty {
+-              Text("\(package.active) of \(package.models.count) models selected")
++              Text(I18n.ui("{1} of {2} models selected", package.active, package.models.count))
+                 .font(.subheadline).foregroundStyle(.secondary)
+             }
+             if !package.groups.isEmpty {
+               ForEach(package.groups.keys.sorted(), id: \.self) { name in
+                 let n = package.groups[name] ?? 0
+-                LabeledContent(name, value: n == 1 ? "1 file" : "\(n) files")
++                LabeledContent(name, value: n == 1 ? I18n.ui("1 file") : I18n.ui("{1} files", n))
+                   .font(.subheadline).padding(.vertical, 3)
+               }
+               Divider()
+             }
+           } else {
+-            Picker("Which models", selection: $selection) {
+-              Text("Yours \(review.personal)").tag(Selection.personal)
+-              Text("Public \(review.models.count - review.personal)").tag(Selection.original)
+-              Text("All").tag(Selection.all)
++            Picker(I18n.ui("Which models"), selection: $selection) {
++              Text(I18n.ui("Yours {1}", review.personal)).tag(Selection.personal)
++              Text(I18n.ui("Public {1}", review.models.count - review.personal)).tag(Selection.original)
++              Text(I18n.ui("All")).tag(Selection.all)
+             }.pickerStyle(.segmented)
+-            Text("Regular models and alternate appearances are listed separately.")
++            Text(I18n.ui("Regular models and alternate appearances are listed separately."))
+               .font(.footnote).foregroundStyle(.secondary)
+           }
+           if !active {
+             Label(
+-              "Classic is on. Your artwork is saved for enhanced play.", systemImage: "pause.circle"
++              I18n.ui("Classic is on. Your artwork is saved for enhanced play."), systemImage: "pause.circle"
+             )
+             .font(.subheadline).foregroundStyle(Color.artworkMint)
+           }
+@@ -220,16 +221,16 @@ struct ArtworkGallery: View {
+             }
+           } else if rows.isEmpty && (package?.groups.isEmpty != false || !query.isEmpty) {
+             ContentUnavailableView(
+-              query.isEmpty ? "No models here" : "No matching models",
++              query.isEmpty ? I18n.ui("No models here") : I18n.ui("No matching models"),
+               systemImage: "magnifyingglass",
+               description: Text(
+                 query.isEmpty
+-                  ? "Choose another filter to see your models." : "Try a name or number."))
++                  ? I18n.ui("Choose another filter to see your models.") : I18n.ui("Try a name or number.")))
+           }
+           ForEach(rows) { model in row(model) }
+         }.padding(16).frame(maxWidth: 590).frame(maxWidth: .infinity)
+       }
+-      .navigationTitle(package == nil ? "Models" : "Pack contents")
++      .navigationTitle(package == nil ? I18n.ui("Models") : I18n.ui("Pack contents"))
+       .navigationBarTitleDisplayMode(.inline)
+       .background(
+         LinearGradient(
+@@ -238,19 +239,19 @@ struct ArtworkGallery: View {
+           ], startPoint: .topLeading, endPoint: .bottomTrailing
+         ).ignoresSafeArea()
+       )
+-      .searchable(text: $query, prompt: "Name, number or file")
++      .searchable(text: $query, prompt: I18n.ui("Name, number or file"))
+       .toolbar {
+         ToolbarItem(placement: .confirmationAction) {
+-          Button("Done") { dismiss() }.accessibilityIdentifier("artwork.done")
++          Button(I18n.ui("Done")) { dismiss() }.accessibilityIdentifier("artwork.done")
+         }
+       }
+     }
+     .preferredColorScheme(.dark).tint(.artworkMint)
+     .sheet(item: $preview) { $0 }
+-    .alert("Preview unavailable", isPresented: $unavailable) {
+-      Button("OK", role: .cancel) {}
++    .alert(I18n.ui("Preview unavailable"), isPresented: $unavailable) {
++      Button(I18n.ui("OK"), role: .cancel) {}
+     } message: {
+-      Text("The model is installed, but its preview couldn’t open.")
++      Text(I18n.ui("The model is installed, but its preview couldn’t open."))
+     }
+   }
+ 
+@@ -267,11 +268,11 @@ struct ArtworkGallery: View {
+           Text(model.slot.name).font(.headline)
+           Text(model.slot.detail).font(.caption).foregroundStyle(.secondary)
+           if covered {
+-            Text(source.map { "Overridden by \($0.title)" } ?? "Not selected")
++            Text(source.map { I18n.ui("Overridden by {1}", $0.title) } ?? I18n.ui("Not selected"))
+               .font(.caption.weight(.medium)).foregroundStyle(.orange)
+           } else {
+             Text(
+-              model.personal ? (active ? "Yours · In use" : "Yours · Saved") : "Public substitute"
++              model.personal ? (active ? I18n.ui("Yours · In use") : I18n.ui("Yours · Saved")) : I18n.ui("Public substitute")
+             )
+             .font(.caption.bold()).foregroundStyle(
+               model.personal ? Color.artworkMint : Color.secondary)
+@@ -289,7 +290,7 @@ struct ArtworkGallery: View {
+       }
+       if !covered, let report = model.motion {
+         HStack {
+-          Text(report.status == .staticPose ? "Original pose" : "Battle motion")
++          Text(report.status == .staticPose ? I18n.ui("Original pose") : I18n.ui("Battle motion"))
+             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+           Spacer()
+           if let folder = model.preview {
+@@ -301,7 +302,7 @@ struct ArtworkGallery: View {
+               preview = ArtworkPreview(
+                 name: model.slot.name, report: report, controller: controller)
+             } label: {
+-              Label("Preview", systemImage: "viewfinder")
++              Label(I18n.ui("Preview"), systemImage: "viewfinder")
+                 .font(.subheadline.weight(.semibold)).frame(minHeight: 32)
+             }.buttonStyle(.bordered).accessibilityLabel(
+               "Preview \(model.slot.name) \(model.slot.detail)")
+diff --git a/ios/Console/ArtworkReview.swift b/ios/Console/ArtworkReview.swift
+index b94fea228973bb9f194e885056297dd8bca11a2c..954dad7f9258f4c8a708f420a2cbc7d7ce04c568 100644
+--- a/ios/Console/ArtworkReview.swift
++++ b/ios/Console/ArtworkReview.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import PlatformKit
+ 
+ /// A view of a single installed selection. The game decides which appearances
+ /// are personal in the final scene. A layer's index only identifies the source.
+@@ -62,7 +63,7 @@ struct ArtworkReview: Identifiable, Sendable {
+     owners = owner
+     packages = layers.enumerated().map { index, layer in
+       let (keys, groups) = entries[index]
+-      let title = layer.origin ?? layer.label?.filename ?? "Personal pack \(index + 1)"
++      let title = layer.origin ?? layer.label?.filename ?? I18n.ui("Personal pack {1}", index + 1)
+       return Package(
+         layer: layer, models: keys, groups: groups,
+         active: keys.lazy.filter { owner[$0] == index }.count, title: title)
+diff --git a/ios/Console/ConsoleController.swift b/ios/Console/ConsoleController.swift
+index 1ebeeb1e277e9466eb0a7f130f4576922637391c..f89ddda5eaabe694d4cf9adeb797432a7a504b65 100644
+--- a/ios/Console/ConsoleController.swift
++++ b/ios/Console/ConsoleController.swift
+@@ -10,6 +10,8 @@ import PlatformKit
+   private var unavailable: [String: String] = [:]
+   private var current: String?
+   private var playing: UIViewController?
++  /// A game lays out its words when it opens. A new language needs a new screen.
++  private var language = ""
+   private weak var frozenFrame: UIView?
+   func finishReturn() {
+     frozenFrame?.removeFromSuperview()
+@@ -119,7 +121,7 @@ import PlatformKit
+ 
+   private func start(_ item: Cartridge) throws {
+     finishReturn()
+-    if item.slot == current { session?.resume(); return }
++    if item.slot == current, language == I18n.shared.activeCode { session?.resume(); return }
+     guard Library.identify(try Data(contentsOf: item.url, options: .mappedIfSafe)) == item.digest
+     else { throw Library.Failure.unsupported }
+     try stop()
+@@ -213,6 +215,7 @@ import PlatformKit
+     }
+     playing = child
+     current = item.slot
++    language = I18n.shared.activeCode
+     addChild(child)
+     child.view.frame = view.bounds
+     child.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+@@ -230,15 +233,24 @@ import PlatformKit
+           try self.stop()
+         },
+         start: { [weak self] in try self?.start($0) },
+-        resume: { [weak self] in self?.session?.resume() },
++        resume: { [weak self] in self?.returnToGame() },
+         camera: { [weak self] in self?.playing as? ShelfCamera },
+         report: { [weak self] in self?.report($0) })
+     } catch { report(error) }
+   }
++  private func returnToGame() {
++    guard let slot = current, language != I18n.shared.activeCode,
++      let item = try? Library.entries().first(where: { $0.slot == slot })
++    else {
++      session?.resume()
++      return
++    }
++    do { try start(item) } catch { report(error) }
++  }
+   private func report(_ error: Error) {
+     finishReturn()
+-    let alert = UIAlertController(title: "Library", message: error.localizedDescription, preferredStyle: .alert)
+-    alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.showLibrary() })
++    let alert = UIAlertController(title: I18n.ui("Library"), message: error.localizedDescription, preferredStyle: .alert)
++    alert.addAction(UIAlertAction(title: I18n.ui("OK"), style: .default) { [weak self] _ in self?.showLibrary() })
+     present(alert, animated: true)
+   }
+ }
+diff --git a/ios/Console/ContentStore.swift b/ios/Console/ContentStore.swift
+index 46e7c4d919398280feea6f178698df364477f27c..d7c2b02d3072732c60bca84a55aded022a298fd9 100644
+--- a/ios/Console/ContentStore.swift
++++ b/ios/Console/ContentStore.swift
+@@ -2,6 +2,12 @@ import Compression
+ import CryptoKit
+ import Foundation
+ import os
++#if canImport(PlatformKit)
++  import PlatformKit
++#else
++  // The tests build this file and its neighbors without the platform.
++  enum I18n { static func ui(_ key: String) -> String { key } }
++#endif
+ 
+ /// A title may rebuild linked files when several independent layers share
+ /// an index or a scene. Input paths have passed archive checks. They still
+@@ -124,19 +130,19 @@ struct ContentStore: Sendable {
+     case expectedPersonal, alreadyInstalled, selectionChanged
+     var errorDescription: String? {
+       switch self {
+-      case .selectionChanged: return "The installed graphics changed. Select your models again."
+-      case .expectedPersonal: return "That’s a public pack. Choose a personal pack to add your artwork."
+-      case .alreadyInstalled: return "A public pack is already installed. You can check for updates manually."
+-      case .invalid: return "Choose a valid .dreampack or .prismpack file."
+-      case .damaged: return "The files do not match the pack inventory."
+-      case .revision: return "This pack is for another cartridge revision."
+-      case .base: return "Install the matching public pack before adding this personal pack."
++      case .selectionChanged: return I18n.ui("The installed graphics changed. Select your models again.")
++      case .expectedPersonal: return I18n.ui("That’s a public pack. Choose a personal pack to add your artwork.")
++      case .alreadyInstalled: return I18n.ui("A public pack is already installed. You can check for updates manually.")
++      case .invalid: return I18n.ui("Choose a valid .dreampack or .prismpack file.")
++      case .damaged: return I18n.ui("The files do not match the pack inventory.")
++      case .revision: return I18n.ui("This pack is for another cartridge revision.")
++      case .base: return I18n.ui("Install the matching public pack before adding this personal pack.")
+       case .conflict:
+         return
+-          "This update conflicts with your personal artwork. Your current graphics are still installed."
+-      case .limit: return "Four personal packs are installed. Remove one before adding another."
+-      case .missing: return "The selected installation is unavailable."
+-      case .unsupported: return "This pack exceeds the supported limits."
++          I18n.ui("This update conflicts with your personal artwork. Your current graphics are still installed.")
++      case .limit: return I18n.ui("Four personal packs are installed. Remove one before adding another.")
++      case .missing: return I18n.ui("The selected installation is unavailable.")
++      case .unsupported: return I18n.ui("This pack exceeds the supported limits.")
+       }
+     }
+   }
+diff --git a/ios/Console/Enhancements.swift b/ios/Console/Enhancements.swift
+index efc1b889970240ca1ecba2530111a64ea3a70419..cbad12e4dae87ec39c90b64f69233b3456c24eac 100644
+--- a/ios/Console/Enhancements.swift
++++ b/ios/Console/Enhancements.swift
+@@ -1,3 +1,4 @@
++import PlatformKit
+ import SwiftUI
+ import UniformTypeIdentifiers
+ 
+@@ -180,16 +181,16 @@ struct Enhancements: View {
+       do { run(.file(try result.get(), fileKind)) }
+       catch { failure = error.localizedDescription }
+     }
+-    .confirmationDialog("Remove this personal pack?", isPresented: Binding(
++    .confirmationDialog(I18n.ui("Remove this personal pack?"), isPresented: Binding(
+       get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible,
+       presenting: removing
+     ) { id in
+-      Button("Remove pack", role: .destructive) { run(.remove(id)) }
+-      Button("Cancel", role: .cancel) {}
++      Button(I18n.ui("Remove pack"), role: .destructive) { run(.remove(id)) }
++      Button(I18n.ui("Cancel"), role: .cancel) {}
+     } message: { id in
+       let name =
+-        review?.packages.first { $0.id == id }?.title ?? labels[id]?.filename ?? "this pack"
+-      Text("Artwork underneath \(name) will return. Your save and original file stay intact.")
++        review?.packages.first { $0.id == id }?.title ?? labels[id]?.filename ?? I18n.ui("this pack")
++      Text(I18n.ui("Artwork underneath {1} will return. Your save and original file stay intact.", name))
+     }
+   }
+ 
+@@ -200,16 +201,16 @@ struct Enhancements: View {
+   private var header: some View {
+     HStack {
+       if imported {
+-        Label("Added to Library", systemImage: "checkmark.circle.fill").foregroundStyle(accent)
++        Label(I18n.ui("Added to Library"), systemImage: "checkmark.circle.fill").foregroundStyle(accent)
+       } else {
+-        Text("Enhancements")
++        Text(I18n.ui("Enhancements"))
+       }
+       Spacer(minLength: 6)
+       Button {
+         request = nil
+         dismiss()
+       } label: {
+-        Text("Done").frame(minWidth: 50, minHeight: 44).contentShape(Rectangle())
++        Text(I18n.ui("Done")).frame(minWidth: 50, minHeight: 44).contentShape(Rectangle())
+       }.disabled(action != nil)
+     }
+     .font(.headline).padding(.horizontal, 20).padding(.vertical, 5)
+@@ -259,7 +260,7 @@ struct Enhancements: View {
+         if action == nil { play() }
+         else { launchWhenStopped = true; cancel() }
+       } label: {
+-        Label(active ? "Play Enhanced" : "Play Classic", systemImage: "play.fill")
++        Label(active ? I18n.ui("Play Enhanced") : I18n.ui("Play Classic"), systemImage: "play.fill")
+           .font(.headline).frame(maxWidth: .infinity, minHeight: 24)
+       }
+       .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+@@ -267,7 +268,7 @@ struct Enhancements: View {
+       .disabled(!canPlay)
+       .accessibilityIdentifier("pack.play")
+       if action?.transfer != nil && status == nil {
+-        Text("Playing now stops the download.").font(.footnote).foregroundStyle(.secondary)
++        Text(I18n.ui("Playing now stops the download.")).font(.footnote).foregroundStyle(.secondary)
+       }
+     }
+     .multilineTextAlignment(.center)
+@@ -281,13 +282,13 @@ struct Enhancements: View {
+         if let status { personal(status) }
+         if download == nil { preferences }
+         if runningGame {
+-          Text("Changing graphics saves and closes this game. Your save stays on this device.")
++          Text(I18n.ui("Changing graphics saves and closes this game. Your save stays on this device."))
+             .font(.footnote).foregroundStyle(.secondary)
+         }
+       } else {
+         VStack(alignment: .leading, spacing: 10) {
+-          Label("Classic", systemImage: "gamecontroller").font(.headline)
+-          Text("Play the original game offline. This edition doesn’t support enhanced graphics.")
++          Label(I18n.ui("Classic"), systemImage: "gamecontroller").font(.headline)
++          Text(I18n.ui("Play the original game offline. This edition doesn’t support enhanced graphics."))
+             .font(.subheadline).foregroundStyle(.secondary)
+         }.panel()
+       }
+@@ -296,10 +297,10 @@ struct Enhancements: View {
+ 
+   private var graphicsTitle: String {
+     let name = canImportModels ? "3D graphics" : "Enhanced graphics"
+-    if active { return name + " installed" }
+-    if status != nil { return name + " off" }
+-    if offer != nil || download != nil { return name + " available" }
+-    return canImportModels ? "Supports 3D graphics" : "Supports enhanced graphics"
++    if active { return I18n.ui(name + " installed") }
++    if status != nil { return I18n.ui(name + " off") }
++    if offer != nil || download != nil { return I18n.ui(name + " available") }
++    return canImportModels ? I18n.ui("Supports 3D graphics") : I18n.ui("Supports enhanced graphics")
+   }
+ 
+   private var graphics: some View {
+@@ -310,7 +311,7 @@ struct Enhancements: View {
+         Text(label).font(.subheadline)
+       }
+       if status == nil, canImportModels {
+-        Text("The public pack uses substitute characters in place of the originals. You can replace any of them with your own models.")
++        Text(I18n.ui("The public pack uses substitute characters in place of the originals. You can replace any of them with your own models."))
+           .font(.subheadline).foregroundStyle(.secondary)
+       }
+       if let failure {
+@@ -321,21 +322,21 @@ struct Enhancements: View {
+       } else {
+         if let status {
+           if active {
+-            Button("Use Classic") { run(.disable) }
++            Button(I18n.ui("Use Classic")) { run(.disable) }
+           } else {
+-            Button("Use enhanced graphics") { run(.enable) }
++            Button(I18n.ui("Use enhanced graphics")) { run(.enable) }
+           }
+           Divider()
+           if status.canRollback {
+-            Button("Restore previous version") { run(.rollback) }
++            Button(I18n.ui("Restore previous version")) { run(.rollback) }
+           }
+         }
+         if request != nil {
+           HStack {
+             ProgressView()
+-            Text("Checking GitHub…").font(.subheadline)
++            Text(I18n.ui("Checking GitHub…")).font(.subheadline)
+             Spacer()
+-            Button("Cancel") { request = nil }
++            Button(I18n.ui("Cancel")) { request = nil }
+           }
+         } else {
+           if offer == nil,
+@@ -349,14 +350,14 @@ struct Enhancements: View {
+             Button {
+               request = .manual
+             } label: {
+-              Label(catalogMessage == nil ? (status == nil ? "Check GitHub" : "Check for updates") : "Retry check",
++              Label(catalogMessage == nil ? (status == nil ? I18n.ui("Check GitHub") : I18n.ui("Check for updates")) : I18n.ui("Retry check"),
+                 systemImage: "arrow.clockwise")
+             }.accessibilityIdentifier("pack.check")
+           }
+         }
+         if status?.hasOverlay != true {
+           Button { pick(.base) } label: {
+-            Label(status == nil ? "Import from Files" : "Import another public pack", systemImage: "folder")
++            Label(status == nil ? I18n.ui("Import from Files") : I18n.ui("Import another public pack"), systemImage: "folder")
+           }.accessibilityIdentifier("pack.import")
+         }
+       }
+@@ -407,18 +408,20 @@ struct Enhancements: View {
+   private func layerRow(_ id: String) -> some View {
+     let entry = review?.packages.first { $0.id == id }
+     let label = entry?.layer.label ?? labels[id]
+-    let title = entry?.title ?? label?.filename ?? "Personal pack · \(id.prefix(8))"
++    let title = entry?.title ?? label?.filename ?? I18n.ui("Personal pack · {1}", id.prefix(8))
+     return VStack(alignment: .leading, spacing: 4) {
+       Text(title).font(.subheadline.weight(.semibold)).lineLimit(2).truncationMode(.middle)
+       if let entry {
+         let count = entry.models.count
+         if count > 0 {
+           let models = count == 1 ? "model" : "models"
+-          Text("\(entry.active) of \(count) \(models) " + (active ? "in use" : "selected for 3D"))
++          Text(
++            I18n.ui(
++              "{1} of {2} \(models) " + (active ? "in use" : "selected for 3D"), entry.active, count))
+             .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+         } else {
+           let files = entry.layer.paths.count
+-          Text(files == 1 ? "1 artwork file" : "\(files) artwork files")
++          Text(files == 1 ? I18n.ui("1 artwork file") : I18n.ui("{1} artwork files", files))
+             .font(.subheadline).foregroundStyle(.secondary)
+         }
+       }
+@@ -432,13 +435,13 @@ struct Enhancements: View {
+           Button {
+             gallery = GalleryRequest(review: review, package: entry)
+           } label: {
+-            Label("Pack contents", systemImage: "list.bullet")
++            Label(I18n.ui("Pack contents"), systemImage: "list.bullet")
+           }
+           .accessibilityLabel("Pack contents for \(title)")
+           .accessibilityIdentifier("pack.contents.\(id)")
+         }
+         Spacer()
+-        Button("Remove", role: .destructive) { removing = id }
++        Button(I18n.ui("Remove"), role: .destructive) { removing = id }
+           .accessibilityLabel("Remove \(title)")
+           .accessibilityIdentifier("Remove")
+       }.font(.subheadline.weight(.semibold))
+@@ -447,28 +450,28 @@ struct Enhancements: View {
+ 
+   private func personal(_ status: ContentStore.Status) -> some View {
+     VStack(alignment: .leading, spacing: 12) {
+-      Text("Personal artwork").font(.headline).accessibilityAddTraits(.isHeader)
++      Text(I18n.ui("Personal artwork")).font(.headline).accessibilityAddTraits(.isHeader)
+       if let review, canImportModels, review.featured != nil {
+         ArtworkSummary(review: review, active: active) {
+           gallery = GalleryRequest(review: review, package: nil)
+         }
+       } else if reviewFailed {
+-        Label("Couldn’t read the installed artwork.", systemImage: "exclamationmark.circle")
++        Label(I18n.ui("Couldn’t read the installed artwork."), systemImage: "exclamationmark.circle")
+           .font(.footnote).foregroundStyle(.orange)
+       } else if review == nil && (canImportModels || status.hasOverlay) {
+         HStack {
+           ProgressView().controlSize(.small)
+-          Text("Reading artwork…").font(.subheadline).foregroundStyle(.secondary)
++          Text(I18n.ui("Reading artwork…")).font(.subheadline).foregroundStyle(.secondary)
+         }
+       }
+       if status.overlays.isEmpty {
+-        Text("No personal artwork installed").font(.footnote).foregroundStyle(.secondary)
++        Text(I18n.ui("No personal artwork installed")).font(.footnote).foregroundStyle(.secondary)
+       } else {
+         ForEach(status.overlays.reversed(), id: \.self) { id in
+           Divider()
+           layerRow(id)
+         }
+-        Text("Newer packs take priority. Remove one to reveal the artwork underneath.")
++        Text(I18n.ui("Newer packs take priority. Remove one to reveal the artwork underneath."))
+           .font(.footnote).foregroundStyle(.secondary)
+       }
+       if canImportModels, active {
+@@ -478,21 +481,21 @@ struct Enhancements: View {
+           if openingModels {
+             ProgressView()
+           } else {
+-            Label("Import models", systemImage: "cube.transparent")
++            Label(I18n.ui("Import models"), systemImage: "cube.transparent")
+           }
+         }.disabled(openingModels).accessibilityIdentifier("pack.models")
+         Text(
+-          "Choose your own GitHub repository, ZIP, folder or GLB files. Review the models before installing."
++          I18n.ui("Choose your own GitHub repository, ZIP, folder or GLB files. Review the models before installing.")
+         )
+         .font(.footnote).foregroundStyle(.secondary)
+       }
+       Button { pick(.overlay) } label: {
+-        Label("Open a personal pack", systemImage: "plus.circle")
++        Label(I18n.ui("Open a personal pack"), systemImage: "plus.circle")
+       }.accessibilityIdentifier("pack.personal")
+-      Text("Choose a .dreampack or .prismpack made for this public pack. Your files stay on this device.")
++      Text(I18n.ui("Choose a .dreampack or .prismpack made for this public pack. Your files stay on this device."))
+         .font(.footnote).foregroundStyle(.secondary)
+       if canImportModels {
+-        Text("We can’t help you find game models.").font(.footnote).foregroundStyle(.secondary)
++        Text(I18n.ui("We can’t help you find game models.")).font(.footnote).foregroundStyle(.secondary)
+       }
+     }.buttonStyle(PackActionStyle()).panel().disabled(action != nil)
+   }
+@@ -500,7 +503,7 @@ struct Enhancements: View {
+   private var preferences: some View {
+     DisclosureGroup(isExpanded: $showPreferences) {
+       VStack(alignment: .leading, spacing: 10) {
+-        Toggle("Download on import", isOn: $autoInstall)
++        Toggle(I18n.ui("Download on import"), isOn: $autoInstall)
+           .accessibilityIdentifier("pack.automatic")
+           .onChange(of: autoInstall) { _, enabled in
+             if !enabled {
+@@ -508,45 +511,48 @@ struct Enhancements: View {
+               if case .download(_, true) = action { cancel() }
+             }
+           }
+-        Text("Install the first compatible public pack on unmetered Wi-Fi.")
++        Text(I18n.ui("Install the first compatible public pack on unmetered Wi-Fi."))
+           .font(.footnote).foregroundStyle(.secondary)
+-        Toggle("Update graphics on Wi-Fi", isOn: $autoUpdates)
++        Toggle(I18n.ui("Update graphics on Wi-Fi"), isOn: $autoUpdates)
+         Text(
+-          "Download updates on unmetered Wi-Fi and apply them next launch. Your personal artwork stays in place."
++          I18n.ui("Download updates on unmetered Wi-Fi and apply them next launch. Your personal artwork stays in place.")
+         )
+           .font(.footnote).foregroundStyle(.secondary)
+-        Toggle("Check on open", isOn: $autoCheck)
++        Toggle(I18n.ui("Check on open"), isOn: $autoCheck)
+           .onChange(of: autoCheck) { _, enabled in
+             if enabled, request == nil, action == nil { request = .check }
+             if !enabled, request == .check { request = nil }
+           }
+-        Text("Check GitHub when you open this page. Your game is matched on this device.")
++        Text(I18n.ui("Check GitHub when you open this page. Your game is matched on this device."))
+           .font(.footnote).foregroundStyle(.secondary)
+       }.padding(.trailing, 6)
+     } label: {
+-      Label("Download settings", systemImage: "gearshape").font(.subheadline.weight(.medium))
++      Label(I18n.ui("Download settings"), systemImage: "gearshape").font(.subheadline.weight(.medium))
+         .frame(minHeight: 44)
+     }.padding(.horizontal, 16)
+   }
+ 
+   @ViewBuilder private func downloadRow(_ pack: PackDownload) -> some View {
+     if let status, pack.generation == status.base {
+-      Label("Latest public pack installed", systemImage: "checkmark.circle").foregroundStyle(accent)
++      Label(I18n.ui("Latest public pack installed"), systemImage: "checkmark.circle").foregroundStyle(accent)
+     } else if status?.hasOverlay == true && pack.graphicsVersion == 0 {
+-      Text("This older release cannot carry your artwork forward. Your graphics are unchanged.")
++      Text(I18n.ui("This older release cannot carry your artwork forward. Your graphics are unchanged."))
+         .font(.subheadline)
+     } else {
+       if status != nil && pack.graphicsVersion > 0 {
+-        Text("Graphics update · Version \(pack.graphicsVersion)").font(.headline)
++        Text(I18n.ui("Graphics update · Version {1}", pack.graphicsVersion)).font(.headline)
+         if status?.hasOverlay == true {
+-          Text("Your personal artwork will be checked before anything changes.").font(.footnote)
++          Text(I18n.ui("Your personal artwork will be checked before anything changes.")).font(.footnote)
+         }
+       }
+       Button { run(.download(pack, false)) } label: {
+-        Label("\(failure == nil ? "Download" : "Retry download") · \(size(pack.transferBytes))",
++        Label("\(I18n.ui(failure == nil ? "Download" : "Retry download")) · \(size(pack.transferBytes))",
+           systemImage: "arrow.down.circle")
+       }.accessibilityIdentifier("pack.download")
+-      Text("Allow about \(size(pack.spaceBytes)) free during installation. Manual downloads can use cellular data.")
++      Text(
++        I18n.ui(
++          "Allow about {1} free during installation. Manual downloads can use cellular data.",
++          size(pack.spaceBytes)))
+         .font(.footnote).foregroundStyle(.secondary)
+     }
+   }
+@@ -556,20 +562,21 @@ struct Enhancements: View {
+       HStack {
+         if let transfer = action.transfer, transferred < transfer.transferBytes, !stopping {
+           VStack(alignment: .leading, spacing: 4) {
+-            Text("Downloading graphics").fontWeight(.semibold)
+-            Text("\(size(transferred)) of \(size(transfer.transferBytes))").monospacedDigit()
++            Text(I18n.ui("Downloading graphics")).fontWeight(.semibold)
++            Text(I18n.ui("{1} of {2}", size(transferred), size(transfer.transferBytes))).monospacedDigit()
+           }
+         } else {
+           ProgressView()
+-          Text(stopping ? "Stopping…" : "Checking artwork…")
++          Text(stopping ? I18n.ui("Stopping…") : I18n.ui("Checking artwork…"))
+         }
+         Spacer()
+-        Button("Cancel", action: cancel).disabled(stopping)
++        Button(I18n.ui("Cancel"), action: cancel).disabled(stopping)
+       }.font(.subheadline)
+       if let pack = action.transfer, transferred < pack.transferBytes, !stopping {
+         ProgressView(value: Double(transferred), total: Double(pack.transferBytes))
+           .accessibilityLabel("Downloading graphics")
+-        Text("Keep this screen open. Allow about \(size(pack.spaceBytes)) free during installation.")
++        Text(
++          I18n.ui("Keep this screen open. Allow about {1} free during installation.", size(pack.spaceBytes)))
+           .font(.footnote).foregroundStyle(.secondary)
+       }
+     }
+@@ -624,14 +631,14 @@ struct Enhancements: View {
+       if let match {
+         if check == .firstInstall, autoInstall, status == nil, failure == nil { run(.download(match, true)) }
+       } else {
+-        catalogMessage = "No public download for this edition yet. You can still import a pack from Files."
++        catalogMessage = I18n.ui("No public download for this edition yet. You can still import a pack from Files.")
+       }
+     } catch {
+       guard !Task.isCancelled, request == check else { return }
+       request = nil
+       catalogMessage = (error as? PackCatalog.Failure)?.errorDescription ??
+-        (check == .manual ? "Can’t reach GitHub. Check your connection and try again." :
+-          "Automatic checks need unmetered Wi-Fi. Retry manually on this network or play offline.")
++        (check == .manual ? I18n.ui("Can’t reach GitHub. Check your connection and try again.") :
++          I18n.ui("Automatic checks need unmetered Wi-Fi. Retry manually on this network or play offline."))
+     }
+   }
+ 
+@@ -723,9 +730,9 @@ struct Enhancements: View {
+         if case .inspect = next { changed(nil) }
+         if !Task.isCancelled {
+           if let pack = next.transfer, (error as? CocoaError)?.code == .fileWriteOutOfSpace {
+-            failure = "Free up about \(size(pack.spaceBytes)) for installation and retry."
++            failure = I18n.ui("Free up about {1} for installation and retry.", size(pack.spaceBytes))
+           } else if case .download(_, true) = next, error is URLError {
+-            failure = "The download stopped. Connect to unmetered Wi-Fi or retry manually on this network."
++            failure = I18n.ui("The download stopped. Connect to unmetered Wi-Fi or retry manually on this network.")
+           } else { failure = error.localizedDescription }
+         }
+       }
+diff --git a/ios/Console/Library/CartridgeStage.swift b/ios/Console/Library/CartridgeStage.swift
+index 8e341bc448978bab1ab7cc7c354d974dc9b9c0b1..981cf903b263d246b67a99fcf9e246065da9dd0d 100644
+--- a/ios/Console/Library/CartridgeStage.swift
++++ b/ios/Console/Library/CartridgeStage.swift
+@@ -1,3 +1,4 @@
++import PlatformKit
+ import SceneKit
+ import UIKit
+ 
+@@ -409,7 +410,7 @@ final class CartridgeStage: UIControl {
+   func show(_ item: Cartridge?, animated: Bool) {
+     cartridge.isHidden = item == nil
+     beam.isHidden = item == nil
+-    caption.text = item.map { "▶   " + $0.title } ?? "Import from Files"
++    caption.text = item.map { "▶   " + $0.title } ?? I18n.ui("Import from Files")
+     accessibilityLabel = item.map { "Play " + $0.title } ?? "Import a game"
+     pool.intensity = item == nil ? 0 : 235
+     guard let item, lastSlot != item.slot else { return }
+diff --git a/ios/Console/Library/HoloShelf.swift b/ios/Console/Library/HoloShelf.swift
+index a196dedad08cd9e72fa9e7a5a3509a7635c7d156..90573a02b22ed8731f65aee73562c103649db376 100644
+--- a/ios/Console/Library/HoloShelf.swift
++++ b/ios/Console/Library/HoloShelf.swift
+@@ -1,4 +1,5 @@
+ import MetalKit
++import PlatformKit
+ import UIKit
+ import UniformTypeIdentifiers
+ import simd
+@@ -170,6 +171,8 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+     view.isUserInteractionEnabled = false
+     if transit == .returning { setAppearance(1) } else { spinner.startAnimating() }
+     updateActions()
++    NotificationCenter.default.addObserver(
++      self, selector: #selector(changeLanguage), name: I18n.didChangeNotification, object: nil)
+     Task { [weak self] in
+       do {
+         try await Task.detached(priority: .userInitiated) { try surface.load() }.value
+@@ -223,6 +226,8 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+     view.addSubview(button)
+   }
+ 
++  @objc private func changeLanguage() { updateActions() }
++
+   private func updateActions() {
+     let empty = games.isEmpty
+     let browsing = ejected && games.count > 1
+@@ -239,11 +244,11 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+     var config = style(true)
+     config.image = UIImage(systemName: key.0)
+     config.imagePadding = 9
+-    var text = AttributedString(key.1)
++    var text = AttributedString(I18n.ui(key.1))
+     text.font = rounded(18, .bold)
+     config.attributedTitle = text
+     action.configuration = config
+-    let name = item?.coverTitle ?? "Add your first game"
++    let name = item?.coverTitle ?? I18n.ui("Add your first game")
+     action.accessibilityLabel = empty ? key.1 : (rear ? key.1 : "Play") + " " + name
+     action.accessibilityIdentifier = action.accessibilityLabel
+     plate.accessibilityLabel =
+@@ -252,13 +257,13 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+       : ejected ? "Cartridge out" : rear ? "Cartridge in slot" : "Handheld, " + name
+     titleLabel.text = name
+     if empty {
+-      detail.text = "Select your ROM in Files."
++      detail.text = I18n.ui("Select your ROM in Files.")
+     } else if browsing {
+-      detail.text = String(selected + 1) + " of " + String(games.count)
++      detail.text = I18n.ui("{1} of {2}", selected + 1, games.count)
+     } else if ejected {
+-      detail.text = "Tap + to add another game."
++      detail.text = I18n.ui("Tap + to add another game.")
+     } else if rear {
+-      detail.text = "Slide the cartridge up to remove it."
++      detail.text = I18n.ui("Slide the cartridge up to remove it.")
+     } else {
+       detail.text = nil
+     }
+@@ -807,12 +812,12 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+         let item = games[i]
+         let menu = UIAlertController(title: item.title, message: nil, preferredStyle: .actionSheet)
+         menu.addAction(
+-          UIAlertAction(title: "Enhancements", style: .default) { [weak self] _ in
++          UIAlertAction(title: I18n.ui("Enhancements"), style: .default) { [weak self] _ in
+             self?.manage(item)
+           })
+         menu.addAction(
+-          UIAlertAction(title: "Saves", style: .default) { [weak self] _ in self?.saves(i) })
+-        menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
++          UIAlertAction(title: I18n.ui("Saves"), style: .default) { [weak self] _ in self?.saves(i) })
++        menu.addAction(UIAlertAction(title: I18n.ui("Cancel"), style: .cancel))
+         menu.popoverPresentationController?.sourceView = more
+         present(menu, animated: true)
+         return
+@@ -853,8 +858,8 @@ final class HoloShelf: UIViewController, UIDocumentPickerDelegate, SaveShelf {
+       #endif
+     } catch {
+       let alert = UIAlertController(
+-        title: "Couldn’t import game", message: error.localizedDescription, preferredStyle: .alert)
+-      alert.addAction(UIAlertAction(title: "OK", style: .cancel))
++        title: I18n.ui("Couldn’t import game"), message: error.localizedDescription, preferredStyle: .alert)
++      alert.addAction(UIAlertAction(title: I18n.ui("OK"), style: .cancel))
+       controller.dismiss(animated: true) { [weak self] in self?.present(alert, animated: true) }
+     }
+   }
+@@ -920,8 +925,8 @@ extension Shelf {
+       } catch {
+         if current() == nil { page?.closedForSaveManagement() }
+         let alert = UIAlertController(
+-          title: "Couldn’t open game", message: error.localizedDescription, preferredStyle: .alert)
+-        alert.addAction(UIAlertAction(title: "OK", style: .default))
++          title: I18n.ui("Couldn’t open game"), message: error.localizedDescription, preferredStyle: .alert)
++        alert.addAction(UIAlertAction(title: I18n.ui("OK"), style: .default))
+         page?.present(alert, animated: true)
+         return false
+       }
+diff --git a/ios/Console/Library/Library.swift b/ios/Console/Library/Library.swift
+index 7162835620c234280c613604b34c80f614c2b7ac..80189d2391853ead2daa89b65945916cf2685982 100644
+--- a/ios/Console/Library/Library.swift
++++ b/ios/Console/Library/Library.swift
+@@ -1,4 +1,5 @@
+ import CryptoKit
++import PlatformKit
+ import UIKit
+ import UniformTypeIdentifiers
+ 
+@@ -57,7 +58,7 @@ public enum Library {
+   public enum Failure: LocalizedError {
+     case unsupported
+     public var errorDescription: String? {
+-      "Choose an uncompressed Game Boy, Game Boy Color, or Game Boy Advance cartridge recognized by mGBA."
++      I18n.ui("Choose an uncompressed Game Boy, Game Boy Color, or Game Boy Advance cartridge recognized by mGBA.")
+     }
+   }
+   public static func identify(_ data: Data) -> String {
+@@ -101,7 +102,7 @@ public enum Library {
+       guard !games.contains(where: { $0.slot == id }) else { continue }
+       let name =
+         UserDefaults.standard.string(forKey: "title." + id) ?? headerTitle(at: url)
+-        ?? "Untitled game"
++        ?? I18n.ui("Untitled game")
+       games.append(Cartridge(url: url, digest: id, title: name))
+     }
+     return games
+@@ -278,7 +279,7 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
+     arranging = true
+     index = games.firstIndex(where: { $0.slot == slot }) ?? 0
+     count.text =
+-      games.isEmpty ? "GB · GBC · GBA" : "\(games.count) game" + (games.count == 1 ? "" : "s")
++      games.isEmpty ? "GB · GBC · GBA" : I18n.ui(games.count == 1 ? "{1} game" : "{1} games", games.count)
+     stage.show(games.isEmpty ? nil : games[index], animated: false)
+     table.reloadData()
+     view.setNeedsLayout()
+@@ -360,9 +361,9 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
+       cell.accessoryView = nil
+     #endif
+     if games.isEmpty {
+-      cell.name.text = "Import from Files"
++      cell.name.text = I18n.ui("Import from Files")
+       cell.icon.image = UIImage(systemName: "square.and.arrow.down")
+-      cell.detail.text = "Choose a .gba, .gb or .gbc file"
++      cell.detail.text = I18n.ui("Choose a .gba, .gb or .gbc file")
+       cell.highlight(false)
+     } else {
+       let game = games[path.row]
+@@ -381,7 +382,7 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
+       cell.detail.text =
+         game.study
+         ? game.previewSubtitle
+-        : game.console + " · " + (game.label ?? "Original")
++        : game.console + " · " + (game.label ?? I18n.ui("Original"))
+       cell.icon.image = UIImage(systemName: game.study ? "leaf.fill" : "gamecontroller.fill")
+       cell.highlight(path.row == index)
+     }
+@@ -414,7 +415,7 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
+     guard games.indices.contains(path.row) else { return nil }
+     let game = games[path.row]
+     guard !game.study && !game.rescuePreview else { return nil }
+-    let saves = UIContextualAction(style: .normal, title: "Saves") { [weak self] _, _, finish in
++    let saves = UIContextualAction(style: .normal, title: I18n.ui("Saves")) { [weak self] _, _, finish in
+       finish(true)
+       guard let self else { return }
+       self.presentSaveBackups(for: game, closeActive: closeActive)
+@@ -460,8 +461,8 @@ final class Shelf: UIViewController, UITableViewDataSource, UITableViewDelegate,
+       #endif
+     } catch {
+       let alert = UIAlertController(
+-        title: "Couldn’t import game", message: error.localizedDescription, preferredStyle: .alert)
+-      alert.addAction(UIAlertAction(title: "OK", style: .cancel))
++        title: I18n.ui("Couldn’t import game"), message: error.localizedDescription, preferredStyle: .alert)
++      alert.addAction(UIAlertAction(title: I18n.ui("OK"), style: .cancel))
+       controller.dismiss(animated: true) { [weak self] in self?.present(alert, animated: true) }
+     }
+   }
+diff --git a/ios/Console/Library/SaveBackup.swift b/ios/Console/Library/SaveBackup.swift
+index 7ed667ce9270b65707d87775167470d561f9e4a1..024650fcf06dad0d33790deb95544f425ba138fa 100644
+--- a/ios/Console/Library/SaveBackup.swift
++++ b/ios/Console/Library/SaveBackup.swift
+@@ -1,6 +1,7 @@
+ import CryptoKit
+ import Darwin
+ import Foundation
++import PlatformKit
+ 
+ // Only use with the cartridge closed. Session owns both live paths while mGBA is open.
+ // Unlike a save state, the portable file is exactly the battery image. Its filename
+@@ -13,27 +14,27 @@ struct SaveBackup: Sendable {
+     var errorDescription: String? {
+       switch self {
+       case .wrongGame:
+-        "The cartridge and save don’t match. Select the exact game and revision you exported from."
++        I18n.ui("The cartridge and save don’t match. Select the exact game and revision you exported from.")
+       case .preview:
+-        "Practice and study slots use separate checkpoints. Select the main cartridge to manage saves."
++        I18n.ui("Practice and study slots use separate checkpoints. Select the main cartridge to manage saves.")
+       case .missing:
+-        "No battery save yet. Save inside the game first."
++        I18n.ui("No battery save yet. Save inside the game first.")
+       case .unmarked:
+-        "Choose a .sav exported here with its original filename. An unmarked save can’t be matched to a cartridge."
++        I18n.ui("Choose a .sav exported here with its original filename. An unmarked save can’t be matched to a cartridge.")
+       case .damaged:
+-        "The save is incomplete or its checksum doesn’t match. Try another copy."
++        I18n.ui("The save is incomplete or its checksum doesn’t match. Try another copy.")
+       case .unsafe:
+-        "This path isn’t a regular local file or folder. Linked files can’t be used."
++        I18n.ui("This path isn’t a regular local file or folder. Linked files can’t be used.")
+       case .changed:
+-        "Progress changed since you opened this sheet. Review the latest save and try again."
++        I18n.ui("Progress changed since you opened this sheet. Review the latest save and try again.")
+       case .interrupted:
+-        "Recovery is pending. Keep the app installed and free up space if needed. Reopen this cartridge to retry."
++        I18n.ui("Recovery is pending. Keep the app installed and free up space if needed. Reopen this cartridge to retry.")
+       case .busy:
+-        "Another save operation is in progress. Try again shortly."
++        I18n.ui("Another save operation is in progress. Try again shortly.")
+       case .storage:
+-        "There isn’t enough space for a safe backup. Free up space and try again."
++        I18n.ui("There isn’t enough space for a safe backup. Free up space and try again.")
+       case .unsynced:
+-        "The change was made, but storage couldn’t confirm it. Check the save and its backup before playing."
++        I18n.ui("The change was made, but storage couldn’t confirm it. Check the save and its backup before playing.")
+       }
+     }
+   }
+@@ -579,14 +580,14 @@ private final class Folder {
+         let store = try SaveBackup(game)
+         if current == game.slot {
+           let alert = UIAlertController(
+-            title: closeActive == nil ? "Game is open" : "Close \(game.title)?",
++            title: closeActive == nil ? I18n.ui("Game is open") : I18n.ui("Close {1}?", game.title),
+             message: closeActive == nil
+-              ? "Open another cartridge first. This game still has its save open."
+-              : "Your quick resume will be saved. Only progress saved inside the game goes into an exported file.",
++              ? I18n.ui("Open another cartridge first. This game still has its save open.")
++              : I18n.ui("Your quick resume will be saved. Only progress saved inside the game goes into an exported file."),
+             preferredStyle: .alert)
+           if let closeActive {
+             alert.addAction(
+-              UIAlertAction(title: "Close and manage saves", style: .default) { [weak self] _ in
++              UIAlertAction(title: I18n.ui("Close and manage saves"), style: .default) { [weak self] _ in
+                 guard let self else { return }
+                 do {
+                   try closeActive()
+@@ -595,7 +596,7 @@ private final class Folder {
+                 } catch { self.saveError(error) }
+               })
+           }
+-          alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
++          alert.addAction(UIAlertAction(title: I18n.ui("Cancel"), style: .cancel))
+           present(alert, animated: true)
+           return
+         }
+@@ -609,8 +610,8 @@ private final class Folder {
+ 
+     private func saveError(_ error: Error) {
+       let alert = UIAlertController(
+-        title: "Save unavailable", message: error.localizedDescription, preferredStyle: .alert)
+-      alert.addAction(UIAlertAction(title: "OK", style: .cancel))
++        title: I18n.ui("Save unavailable"), message: error.localizedDescription, preferredStyle: .alert)
++      alert.addAction(UIAlertAction(title: I18n.ui("OK"), style: .cancel))
+       present(alert, animated: true)
+     }
+   }
+@@ -627,10 +628,10 @@ private final class Folder {
+       var parts = [String]()
+       if let battery {
+         parts.append(
+-          battery.bytes == 0 ? "Empty battery file" : "\(battery.bytes.formatted()) bytes")
++          battery.bytes == 0 ? I18n.ui("Empty battery file") : I18n.ui("{1} bytes", battery.bytes.formatted()))
+       }
+-      if resume != nil { parts.append("Quick resume") }
+-      return parts.isEmpty ? "Empty slot" : parts.joined(separator: " · ")
++      if resume != nil { parts.append(I18n.ui("Quick resume")) }
++      return parts.isEmpty ? I18n.ui("Empty slot") : parts.joined(separator: " · ")
+     }
+   }
+ 
+@@ -654,9 +655,9 @@ private final class Folder {
+ 
+       var title: String {
+         switch self {
+-        case .install: "Import battery save?"
+-        case .restore: "Restore this backup?"
+-        case .error: "Save operation interrupted"
++        case .install: I18n.ui("Import battery save?")
++        case .restore: I18n.ui("Restore this backup?")
++        case .error: I18n.ui("Save operation interrupted")
+         }
+       }
+     }
+@@ -696,21 +697,21 @@ private final class Folder {
+             }
+           } else if !busy {
+             ContentUnavailableView {
+-              Label("Saves unavailable", systemImage: "externaldrive.badge.exclamationmark")
++              Label(I18n.ui("Saves unavailable"), systemImage: "externaldrive.badge.exclamationmark")
+             } actions: {
+-              Button("Try again") { refresh() }
++              Button(I18n.ui("Try again")) { refresh() }
+             }
+           }
+           if busy {
+-            ProgressView("Checking saves…")
++            ProgressView(I18n.ui("Checking saves…"))
+               .padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+           }
+         }
+-        .navigationTitle("Game saves")
++        .navigationTitle(I18n.ui("Game saves"))
+         .navigationBarTitleDisplayMode(.inline)
+         .toolbar {
+           ToolbarItem(placement: .confirmationAction) {
+-            Button("Done") { dismiss() }.disabled(busy)
++            Button(I18n.ui("Done")) { dismiss() }.disabled(busy)
+           }
+         }
+       }
+@@ -724,7 +725,7 @@ private final class Folder {
+         onCompletion: { result in
+           output = nil
+           switch result {
+-          case .success: announce("Battery save exported.")
++          case .success: announce(I18n.ui("Battery save exported."))
+           case .failure(let error): show(error)
+           }
+         }, onCancellation: { output = nil }
+@@ -755,15 +756,15 @@ private final class Folder {
+         }
+         Divider()
+         VStack(alignment: .leading, spacing: 6) {
+-          Text("Battery save").font(.headline)
++          Text(I18n.ui("Battery save")).font(.headline)
+           if let battery = revision.battery, battery.bytes > 0 {
+-            Text("\(battery.bytes.formatted()) bytes · \(battery.hash.prefix(10))")
++            Text("\(I18n.ui("{1} bytes", battery.bytes.formatted())) · \(battery.hash.prefix(10))")
+               .font(.footnote.monospaced()).foregroundStyle(mint)
+           } else {
+-            Text("Save inside the game to enable export.").foregroundStyle(silver).font(.callout)
++            Text(I18n.ui("Save inside the game to enable export.")).foregroundStyle(silver).font(.callout)
+           }
+           Label(
+-            revision.resume == nil ? "No quick resume" : "Quick resume saved separately",
++            revision.resume == nil ? I18n.ui("No quick resume") : I18n.ui("Quick resume saved separately"),
+             systemImage: "clock.arrow.circlepath"
+           ).font(.footnote).foregroundStyle(silver)
+         }
+@@ -773,13 +774,13 @@ private final class Folder {
+         }
+         if exportOnly {
+           Label(
+-            "This file appears blank or has an unusual size. You can export it, but this app can’t import it.",
++            I18n.ui("This file appears blank or has an unusual size. You can export it, but this app can’t import it."),
+             systemImage: "exclamationmark.triangle"
+           )
+           .font(.footnote).foregroundStyle(.orange)
+         } else {
+           Text(
+-            "Keep the full .sav filename. It identifies this cartridge and lets the app check the file before import."
++            I18n.ui("Keep the full .sav filename. It identifies this cartridge and lets the app check the file before import.")
+           )
+           .font(.footnote).foregroundStyle(silver)
+         }
+@@ -798,7 +799,7 @@ private final class Folder {
+           exporting = true
+         }
+       } label: {
+-        Label("Export .sav", systemImage: "square.and.arrow.up")
++        Label(I18n.ui("Export .sav"), systemImage: "square.and.arrow.up")
+           .font(.headline).padding(.horizontal, 16).frame(minHeight: 48)
+       }
+       .foregroundStyle(Color(red: 0.04, green: 0.10, blue: 0.14))
+@@ -809,7 +810,7 @@ private final class Folder {
+       Button {
+         importing = true
+       } label: {
+-        Label("Import .sav", systemImage: "square.and.arrow.down")
++        Label(I18n.ui("Import .sav"), systemImage: "square.and.arrow.down")
+           .font(.headline).padding(.horizontal, 16).frame(minHeight: 48)
+       }
+       .foregroundStyle(pearl)
+@@ -819,22 +820,22 @@ private final class Folder {
+ 
+     private func history(_ inventory: SaveBackup.Inventory) -> some View {
+       VStack(alignment: .leading, spacing: 10) {
+-        Text("Local backups").font(.title3.bold()).accessibilityAddTraits(.isHeader)
++        Text(I18n.ui("Local backups")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+         Text(
+-          "Each import or restore keeps a copy of the previous save and quick resume on this device."
++          I18n.ui("Each import or restore keeps a copy of the previous save and quick resume on this device.")
+         )
+         .font(.callout).foregroundStyle(silver)
+         Button {
+-          run({ try $0.backup() }) { refresh("Backup created.") }
++          run({ try $0.backup() }) { refresh(I18n.ui("Backup created.")) }
+         } label: {
+-          Label("Back up now", systemImage: "plus.circle.fill")
++          Label(I18n.ui("Back up now"), systemImage: "plus.circle.fill")
+             .font(.headline).frame(minHeight: 44)
+         }
+         .disabled(inventory.current.battery == nil && inventory.current.resume == nil)
+         .accessibilityIdentifier("save.backup")
+         if inventory.unreadable > 0 {
+           Label(
+-            "Some backups couldn’t be read. Their files are still on this device.",
++            I18n.ui("Some backups couldn’t be read. Their files are still on this device."),
+             systemImage: "exclamationmark.triangle"
+           )
+           .font(.footnote).foregroundStyle(.orange)
+@@ -846,7 +847,7 @@ private final class Folder {
+             HStack(spacing: 14) {
+               Image(systemName: "clock.arrow.circlepath").font(.title3).foregroundStyle(mint)
+               VStack(alignment: .leading, spacing: 4) {
+-                Text(record.reason.rawValue).font(.headline)
++                Text(I18n.ui(record.reason.rawValue)).font(.headline)
+                 Text(record.date.formatted(date: .abbreviated, time: .standard))
+                 Text(record.saved.detail)
+               }
+@@ -867,29 +868,29 @@ private final class Folder {
+     @ViewBuilder private func actions(_ prompt: Prompt) -> some View {
+       switch prompt {
+       case .error:
+-        Button("OK", role: .cancel) {}
++        Button(I18n.ui("OK"), role: .cancel) {}
+       case .install(let file, let revision):
+-        Button("Import", role: .destructive) {
++        Button(I18n.ui("Import"), role: .destructive) {
+           run({ try $0.install(file, replacing: revision) }) {
+-            refresh("Save imported. The game will start without quick resume.")
++            refresh(I18n.ui("Save imported. The game will start without quick resume."))
+           }
+         }
+-        Button("Cancel", role: .cancel) {}
++        Button(I18n.ui("Cancel"), role: .cancel) {}
+       case .restore(let record, let revision):
+         if record.saved.resume != nil {
+-          Button("Restore with quick resume", role: .destructive) {
++          Button(I18n.ui("Restore with quick resume"), role: .destructive) {
+             restore(record, revision, resume: true)
+           }
+         }
+         if record.saved.battery != nil || record.saved.resume == nil {
+           Button(
+-            record.saved.battery == nil ? "Return to empty slot" : "Restore battery only",
++            record.saved.battery == nil ? I18n.ui("Return to empty slot") : I18n.ui("Restore battery only"),
+             role: .destructive
+           ) {
+             restore(record, revision, resume: false)
+           }
+         }
+-        Button("Cancel", role: .cancel) {}
++        Button(I18n.ui("Cancel"), role: .cancel) {}
+       }
+     }
+ 
+@@ -901,15 +902,18 @@ private final class Folder {
+         let size = file.data.count.formatted()
+         let check = SaveBackup.Stamp(file.data).hash.prefix(10)
+         return Text(
+-          "\(name) · \(size) bytes · \(check)\n\nCurrent slot · \(revision.detail)\n\nYour current progress will be backed up. Import replaces the battery save and clears quick resume."
++          "\(name) · \(I18n.ui("{1} bytes", size)) · \(check)\n\n\(I18n.ui("Current slot")) · \(revision.detail)\n\n"
++            + I18n.ui(
++              "Your current progress will be backed up. Import replaces the battery save and clears quick resume.")
+         )
+       case .restore(let record, _):
+         let effect =
+           record.saved.battery == nil || record.saved.battery?.bytes == 0
+-          ? "This backup has no battery progress. Restoring it clears the current battery save."
+-          : "Restoring the battery alone starts the game without quick resume."
++          ? I18n.ui("This backup has no battery progress. Restoring it clears the current battery save.")
++          : I18n.ui("Restoring the battery alone starts the game without quick resume.")
+         return Text(
+-          "\(name) · \(record.date.formatted())\n\(record.saved.detail)\n\n\(effect) Your current save and quick resume will be backed up first."
++          "\(name) · \(record.date.formatted())\n\(record.saved.detail)\n\n\(effect) "
++            + I18n.ui("Your current save and quick resume will be backed up first.")
+         )
+       }
+     }
+@@ -919,7 +923,7 @@ private final class Folder {
+       run {
+         try $0.restore(record, replacing: revision, includeResume: resume)
+       } then: {
+-        refresh("Backup restored.")
++        refresh(I18n.ui("Backup restored."))
+       }
+     }
+ 
+diff --git a/ios/Console/ModelSource.swift b/ios/Console/ModelSource.swift
+index 9c837ef89ad29818f3e5fb6445e0da9ea9e4665a..90bb5bcfb9d853ea6236882633e199907d7c11b5 100644
+--- a/ios/Console/ModelSource.swift
++++ b/ios/Console/ModelSource.swift
+@@ -1,6 +1,7 @@
+ import CryptoKit
+ import Darwin
+ import Foundation
++import PlatformKit
+ import zlib
+ 
+ /// A read-only list of model candidates. The caller keeps access to picked
+@@ -180,7 +181,7 @@ public struct ModelSource: Sendable {
+       _ = try components(path)
+       try add(localItem(file), path: path, to: &items)
+     }
+-    let name = urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files"
++    let name = urls.count == 1 ? urls[0].lastPathComponent : I18n.ui("{1} files", urls.count)
+     return try Self(name: name, items: items)
+   }
+ 
+@@ -496,28 +497,28 @@ private enum SourceError: LocalizedError {
+ 
+   var errorDescription: String? {
+     switch self {
+-    case .address: return "Paste the HTTPS link to a public GitHub repository or a folder in it."
+-    case .missing: return "Check that the repository, branch and folder exist and are public."
+-    case .rateLimit: return "GitHub is limiting requests. Try again later or choose a local folder."
++    case .address: return I18n.ui("Paste the HTTPS link to a public GitHub repository or a folder in it.")
++    case .missing: return I18n.ui("Check that the repository, branch and folder exist and are public.")
++    case .rateLimit: return I18n.ui("GitHub is limiting requests. Try again later or choose a local folder.")
+     case .unavailable:
+-      return "GitHub couldn’t serve this request. Try again later or choose local files."
+-    case .redirect: return "The repository redirected the request. Use its current public link."
++      return I18n.ui("GitHub couldn’t serve this request. Try again later or choose local files.")
++    case .redirect: return I18n.ui("The repository redirected the request. Use its current public link.")
+     case .zip:
+-      return "Choose a complete ZIP with regular, unencrypted, stored or deflated GLB files."
+-    case .invalid: return "The model list or transfer could not be verified."
++      return I18n.ui("Choose a complete ZIP with regular, unencrypted, stored or deflated GLB files.")
++    case .invalid: return I18n.ui("The model list or transfer could not be verified.")
+     case .largeTree:
+-      return "The model list is too large. Choose a smaller folder or individual files."
+-    case .local: return "Choose a readable local folder or regular .glb files."
+-    case .empty: return "No .glb models were found. Choose a different folder or files."
++      return I18n.ui("The model list is too large. Choose a smaller folder or individual files.")
++    case .local: return I18n.ui("Choose a readable local folder or regular .glb files.")
++    case .empty: return I18n.ui("No .glb models were found. Choose a different folder or files.")
+     case .duplicate:
+-      return "Multiple files have the same path. Choose a folder or rename them first."
+-    case .unknown: return "Select a model from the scanned list."
+-    case .busy: return "Wait for the current model to finish loading."
+-    case .largeFile: return "This model exceeds the 64 MiB limit. Choose a smaller .glb file."
+-    case .changed: return "The file changed or was incomplete. Scan the source again."
+-    case .notGLB: return "Choose a binary glTF 2.0 model with a .glb extension."
++      return I18n.ui("Multiple files have the same path. Choose a folder or rename them first.")
++    case .unknown: return I18n.ui("Select a model from the scanned list.")
++    case .busy: return I18n.ui("Wait for the current model to finish loading.")
++    case .largeFile: return I18n.ui("This model exceeds the 64 MiB limit. Choose a smaller .glb file.")
++    case .changed: return I18n.ui("The file changed or was incomplete. Scan the source again.")
++    case .notGLB: return I18n.ui("Choose a binary glTF 2.0 model with a .glb extension.")
+     case .lfs:
+-      return "This is a Git LFS pointer. Download the full model first and select it in Files."
++      return I18n.ui("This is a Git LFS pointer. Download the full model first and select it in Files.")
+     }
+   }
+ }
+diff --git a/ios/Console/PackDownload.swift b/ios/Console/PackDownload.swift
+index 66b61c5dd3422fd7a498d6dd0cad370b3fc06a65..76b0443e165f27fb7cfee7393f65edd4b83e2b44 100644
+--- a/ios/Console/PackDownload.swift
++++ b/ios/Console/PackDownload.swift
+@@ -1,5 +1,8 @@
+ import CryptoKit
+ import Foundation
++#if canImport(PlatformKit)
++  import PlatformKit
++#endif
+ 
+ /// A manual check can offer an install, but may never start one. Treat an
+ /// inactive base and an unreadable installation as existing user choices.
+@@ -39,9 +42,9 @@ enum PackCatalog {
+     case unavailable, untrusted, incompatible
+     var errorDescription: String? {
+       switch self {
+-      case .unavailable: return "Public downloads aren’t available yet. Import a pack from Files or play in Classic."
+-      case .untrusted: return "Couldn’t verify the pack list. No graphics were changed."
+-      case .incompatible: return "This pack list needs a newer version of the app."
++      case .unavailable: return I18n.ui("Public downloads aren’t available yet. Import a pack from Files or play in Classic.")
++      case .untrusted: return I18n.ui("Couldn’t verify the pack list. No graphics were changed.")
++      case .incompatible: return I18n.ui("This pack list needs a newer version of the app.")
+       }
+     }
+   }
+diff --git a/ios/Console/PersonalBrowser.swift b/ios/Console/PersonalBrowser.swift
+index 95268f8f466c1bcba5724988a9c20ce04edddc54..b6f7781f53da12148b5c79485fce70e7beb8365f 100644
+--- a/ios/Console/PersonalBrowser.swift
++++ b/ios/Console/PersonalBrowser.swift
+@@ -1,3 +1,4 @@
++import PlatformKit
+ import SwiftUI
+ import UniformTypeIdentifiers
+ 
+@@ -94,11 +95,11 @@ private struct PersonalBrowser: View {
+         if session.activity == nil {
+           if session.stage != .source && session.stage != .installed {
+             ToolbarItem(placement: .cancellationAction) {
+-              Button("Back", systemImage: "chevron.left", action: session.back)
++              Button(I18n.ui("Back"), systemImage: "chevron.left", action: session.back)
+             }
+           }
+           ToolbarItem(placement: .confirmationAction) {
+-            Button(session.stage == .installed ? "Done" : "Close") { dismiss() }
++            Button(session.stage == .installed ? I18n.ui("Done") : I18n.ui("Close")) { dismiss() }
+           }
+         }
+       }
+@@ -129,12 +130,12 @@ private struct PersonalBrowser: View {
+       }
+     }
+     .alert(
+-      "Personal artwork",
++      I18n.ui("Personal artwork"),
+       isPresented: Binding(
+         get: { session.message != nil }, set: { if !$0 { session.message = nil } }
+       )
+     ) {
+-      Button("OK", role: .cancel) {}
++      Button(I18n.ui("OK"), role: .cancel) {}
+     } message: {
+       Text(session.message ?? "")
+     }
+@@ -142,11 +143,11 @@ private struct PersonalBrowser: View {
+ 
+   private var title: String {
+     switch session.stage {
+-    case .source: "Add personal artwork"
+-    case .matches: "Review matches"
+-    case .motion: "Review motion"
+-    case .archive: "Personal pack"
+-    case .installed: "Pack installed"
++    case .source: I18n.ui("Add personal artwork")
++    case .matches: I18n.ui("Review matches")
++    case .motion: I18n.ui("Review motion")
++    case .archive: I18n.ui("Personal pack")
++    case .installed: I18n.ui("Pack installed")
+     }
+   }
+ 
+@@ -175,10 +176,10 @@ private struct PersonalBrowser: View {
+   private func busy(_ title: String) -> some View {
+     VStack(spacing: 16) {
+       ProgressView(value: session.fraction).frame(maxWidth: 270)
+-      Text(session.cancelling ? "Stopping…" : title).font(.headline)
++      Text(session.cancelling ? I18n.ui("Stopping…") : I18n.ui(title)).font(.headline)
+       if let detail = session.detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+       if !session.slots.isEmpty {
+-        Button("Cancel", action: session.cancel).buttonStyle(.bordered).disabled(session.cancelling)
++        Button(I18n.ui("Cancel"), action: session.cancel).buttonStyle(.bordered).disabled(session.cancelling)
+       }
+     }
+     .multilineTextAlignment(.center).padding()
+@@ -189,43 +190,43 @@ private struct PersonalBrowser: View {
+       VStack(alignment: .leading, spacing: 20) {
+         if let plan = session.job {
+           VStack(alignment: .leading, spacing: 8) {
+-            Label("Continue your import", systemImage: "clock.arrow.circlepath").font(.headline)
+-            Text("\(plan.name) · \(plan.choices.count) selected").font(.subheadline)
++            Label(I18n.ui("Continue your import"), systemImage: "clock.arrow.circlepath").font(.headline)
++            Text("\(plan.name) · \(I18n.ui("{1} selected", plan.choices.count))").font(.subheadline)
+               .foregroundStyle(.secondary)
+             HStack {
+-              Button("Resume", action: session.resume).artworkAction()
++              Button(I18n.ui("Resume"), action: session.resume).artworkAction()
+               Spacer()
+-              Button("Discard", role: .destructive) { discard = true }
++              Button(I18n.ui("Discard"), role: .destructive) { discard = true }
+                 .confirmationDialog(
+-                  "Discard the saved selections and converted models?", isPresented: $discard,
++                  I18n.ui("Discard the saved selections and converted models?"), isPresented: $discard,
+                   titleVisibility: .visible
+                 ) {
+-                  Button("Discard saved work", role: .destructive, action: session.discard)
+-                  Button("Cancel", role: .cancel) {}
++                  Button(I18n.ui("Discard saved work"), role: .destructive, action: session.discard)
++                  Button(I18n.ui("Cancel"), role: .cancel) {}
+                 } message: {
+-                  Text("Your original files and installed packs will stay in place.")
++                  Text(I18n.ui("Your original files and installed packs will stay in place."))
+                 }
+             }
+           }.artworkCard()
+         }
+         VStack(alignment: .leading, spacing: 8) {
+-          Text("Choose your models").font(.title2.bold())
++          Text(I18n.ui("Choose your models")).font(.title2.bold())
+           Text(
+-            "Use GLB models you have permission to use. Review the matches and preview the results before installing."
++            I18n.ui("Use GLB models you have permission to use. Review the matches and preview the results before installing.")
+           )
+           .foregroundStyle(.secondary)
+         }
+         VStack(spacing: 0) {
+-          source("GLB files", "doc.on.doc", .files)
++          source(I18n.ui("GLB files"), "doc.on.doc", .files)
+           Divider()
+-          source("ZIP archive", "doc.zipper", .zip)
++          source(I18n.ui("ZIP archive"), "doc.zipper", .zip)
+           Divider()
+-          source("Folder", "folder", .folder)
++          source(I18n.ui("Folder"), "folder", .folder)
+           Divider()
+-          source("GitHub repository", "link", .github)
++          source(I18n.ui("GitHub repository"), "link", .github)
+         }.artworkCard()
+         Text(
+-          "Conversion happens on this device. Only the models you choose are downloaded from GitHub."
++          I18n.ui("Conversion happens on this device. Only the models you choose are downloaded from GitHub.")
+         )
+         .font(.footnote).foregroundStyle(.secondary)
+       }.padding(20)
+@@ -256,7 +257,7 @@ private struct PersonalBrowser: View {
+     let names = models.prefix(3).compactMap { session.titles[$0.slot]?.name }
+     let uniqueNames = Set(names).count == models.count
+     let poses = models.filter { session.results[$0.slot]?.report.status == .staticPose }.count
+-    let count = pack.count == 1 ? "1 model" : "\(pack.count) models"
++    let count = pack.count == 1 ? I18n.ui("1 model") : I18n.ui("{1} models", pack.count)
+     return VStack(alignment: .leading, spacing: 10) {
+       if let origin = pack.source?.origin {
+         Text(origin).font(.headline).lineLimit(2).truncationMode(.middle)
+@@ -267,9 +268,9 @@ private struct PersonalBrowser: View {
+           .font(.subheadline).foregroundStyle(.secondary)
+       }
+       if !models.isEmpty {
+-        Text("\(models.count - poses) animated · \(poses) fixed pose")
++        Text(I18n.ui("{1} animated · {2} fixed pose", models.count - poses, poses))
+           .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+-        DisclosureGroup("Included models", isExpanded: $showModels) {
++        DisclosureGroup(I18n.ui("Included models"), isExpanded: $showModels) {
+           LazyVStack(alignment: .leading, spacing: 10) {
+             ForEach(models, id: \.slot) { choice in
+               Divider()
+@@ -296,32 +297,32 @@ private struct PersonalBrowser: View {
+       VStack(spacing: 20) {
+         Image(systemName: done ? "checkmark.seal.fill" : "shippingbox.fill")
+           .font(.system(size: 50)).foregroundStyle(Color.artworkMint).accessibilityHidden(true)
+-        Text(done ? "Your models are installed" : "Ready to install").font(.title.bold())
++        Text(done ? I18n.ui("Your models are installed") : I18n.ui("Ready to install")).font(.title.bold())
+         packDetails(pack)
+         Text(
+           done
+-            ? "In Enhancements, choose Compare models to see your artwork beside the public models. Remove this pack there to restore earlier artwork."
+-            : "These models take priority over earlier packs. Other artwork and your save stay in place."
++            ? I18n.ui("In Enhancements, choose Compare models to see your artwork beside the public models. Remove this pack there to restore earlier artwork.")
++            : I18n.ui("These models take priority over earlier packs. Other artwork and your save stay in place.")
+         )
+         .foregroundStyle(.secondary)
+         if !done {
+           Button(action: session.install) {
+-            Label("Install pack", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
++            Label(I18n.ui("Install pack"), systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+           }.artworkAction()
+         }
+         Button {
+           exporting = true
+         } label: {
+           Label(
+-            session.saved ? "Save another copy" : "Save to Files",
++            session.saved ? I18n.ui("Save another copy") : I18n.ui("Save to Files"),
+             systemImage: "square.and.arrow.up"
+           )
+           .frame(maxWidth: .infinity)
+         }.buttonStyle(.bordered).controlSize(.large)
+         Text(
+           session.saved
+-            ? "A copy was saved to Files."
+-            : "Save a copy before closing if you want to keep the .dreampack file."
++            ? I18n.ui("A copy was saved to Files.")
++            : I18n.ui("Save a copy before closing if you want to keep the .dreampack file.")
+         )
+         .font(.footnote).foregroundStyle(.secondary)
+       }.multilineTextAlignment(.center).padding(20)
+@@ -348,22 +349,22 @@ private struct RepositoryEntry: View {
+     NavigationStack {
+       Form {
+         Section {
+-          TextField("Paste a GitHub URL", text: $address).keyboardType(.URL)
++          TextField(I18n.ui("Paste a GitHub URL"), text: $address).keyboardType(.URL)
+             .textInputAutocapitalization(.never).autocorrectionDisabled().focused($focused)
+         } footer: {
+           Text(
+-            "Use the HTTPS link to a public repository or a folder inside it. GitHub receives the request for the file list. No sign-in is needed."
++            I18n.ui("Use the HTTPS link to a public repository or a folder inside it. GitHub receives the request for the file list. No sign-in is needed.")
+           )
+         }
+-        Button("Scan repository") {
++        Button(I18n.ui("Scan repository")) {
+           if let url {
+             dismiss()
+             scan(url)
+           }
+         }.disabled(url == nil)
+       }
+-      .navigationTitle("GitHub repository").navigationBarTitleDisplayMode(.inline)
+-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
++      .navigationTitle(I18n.ui("GitHub repository")).navigationBarTitleDisplayMode(.inline)
++      .toolbar { ToolbarItem(placement: .cancellationAction) { Button(I18n.ui("Cancel")) { dismiss() } } }
+       .onAppear { focused = true }
+     }.presentationDetents([.medium, .large])
+   }
+@@ -416,9 +417,9 @@ private struct MatchBrowser: View {
+     let count = session.candidates.count
+     let conflicts = session.matches.conflicts
+     let unmatched = session.matches.unmatched
+-    var details = [count == 1 ? "1 file" : "\(count) files", "\(session.selected.count) selected"]
+-    if conflicts > 0 { details.append(conflicts == 1 ? "1 conflict" : "\(conflicts) conflicts") }
+-    if unmatched > 0 { details.append("\(unmatched) unmatched") }
++    var details = [count == 1 ? I18n.ui("1 file") : I18n.ui("{1} files", count), I18n.ui("{1} selected", session.selected.count)]
++    if conflicts > 0 { details.append(conflicts == 1 ? I18n.ui("1 conflict") : I18n.ui("{1} conflicts", conflicts)) }
++    if unmatched > 0 { details.append(I18n.ui("{1} unmatched", unmatched)) }
+     return details.joined(separator: " · ")
+   }
+ 
+@@ -443,36 +444,36 @@ private struct MatchBrowser: View {
+     return ScrollView {
+       LazyVStack(alignment: .leading, spacing: 12) {
+         VStack(alignment: .leading, spacing: 6) {
+-          Text(session.input?.source.name ?? "Models").font(.headline).lineLimit(2).truncationMode(
++          Text(session.input?.source.name ?? I18n.ui("Models")).font(.headline).lineLimit(2).truncationMode(
+             .middle)
+           Text(summary)
+           Text(
+-            "We selected clear matches. Tap a name to change where a model appears."
++            I18n.ui("We selected clear matches. Tap a name to change where a model appears.")
+           )
+             .foregroundStyle(.secondary)
+         }.font(.subheadline)
+         HStack {
+-          Picker("Filter", selection: $filter) {
+-            ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
++          Picker(I18n.ui("Filter"), selection: $filter) {
++            ForEach(Filter.allCases, id: \.self) { Text(I18n.ui($0.rawValue)).tag($0) }
+           }.pickerStyle(.menu)
+           Spacer()
+-          Menu("Select") {
+-            Button("Select clear matches", action: session.selectMatches)
+-            Button("Clear selection", action: session.clearSelection)
++          Menu(I18n.ui("Select")) {
++            Button(I18n.ui("Select clear matches"), action: session.selectMatches)
++            Button(I18n.ui("Clear selection"), action: session.clearSelection)
+           }
+         }
+         Divider()
+         if shown.isEmpty {
+-          Text("No files match this filter.").foregroundStyle(.secondary)
++          Text(I18n.ui("No files match this filter.")).foregroundStyle(.secondary)
+         }
+         ForEach(shown.prefix(limit)) { item in
+           row(item)
+           Divider()
+         }
+-        if shown.count > limit { Button("Show more files") { limit += 24 }.frame(minHeight: 44) }
++        if shown.count > limit { Button(I18n.ui("Show more files")) { limit += 24 }.frame(minHeight: 44) }
+       }.padding(.horizontal, 20).padding(.vertical, 12)
+     }
+-    .searchable(text: $search, prompt: "Name or filename")
++    .searchable(text: $search, prompt: I18n.ui("Name or filename"))
+     .onChange(of: filter) { limit = 24 }
+     .onChange(of: search) { limit = 24 }
+     .sheet(item: $editing) { item in
+@@ -480,21 +481,21 @@ private struct MatchBrowser: View {
+     }
+     .safeAreaInset(edge: .bottom) {
+       VStack(spacing: 8) {
+-        Text("\(selected.count) selected · \(artworkSize(bytes))").font(
++        Text("\(I18n.ui("{1} selected", selected.count)) · \(artworkSize(bytes))").font(
+           .subheadline.monospacedDigit())
+         Button {
+           if session.job == nil { session.convert() } else { replacing = true }
+         } label: {
+-          Text(session.input?.reference.kind == .github ? "Download and prepare" : "Prepare models")
++          Text(session.input?.reference.kind == .github ? I18n.ui("Download and prepare") : I18n.ui("Prepare models"))
+             .frame(maxWidth: .infinity)
+         }.artworkAction().disabled(selected.isEmpty)
+           .confirmationDialog(
+-            "Replace your saved selections?", isPresented: $replacing, titleVisibility: .visible
++            I18n.ui("Replace your saved selections?"), isPresented: $replacing, titleVisibility: .visible
+           ) {
+-            Button("Prepare these models", action: session.convert)
+-            Button("Cancel", role: .cancel) {}
++            Button(I18n.ui("Prepare these models"), action: session.convert)
++            Button(I18n.ui("Cancel"), role: .cancel) {}
+           } message: {
+-            Text("Completed conversions can still be reused. Your installed packs stay in place.")
++            Text(I18n.ui("Completed conversions can still be reused. Your installed packs stay in place."))
+           }
+       }.padding().background(.thinMaterial)
+     }
+@@ -523,19 +524,19 @@ private struct MatchBrowser: View {
+       } label: {
+         HStack {
+           VStack(alignment: .leading, spacing: 4) {
+-            Text(title?.name ?? "Choose appearance").font(.headline).foregroundStyle(.white)
++            Text(title?.name ?? I18n.ui("Choose appearance")).font(.headline).foregroundStyle(.white)
+             if let title, !title.detail.isEmpty { Text(title.detail).font(.caption) }
+             Text(item.path).lineLimit(2).truncationMode(.middle).font(.caption).foregroundStyle(
+               .secondary)
+             Text(artworkSize(Int64(item.size))).font(.caption.monospacedDigit()).foregroundStyle(
+               .secondary)
+             if !item.supportedSize {
+-              Text(item.size < 20 ? "Incomplete file" : "Over the 64 MiB limit")
++              Text(item.size < 20 ? I18n.ui("Incomplete file") : I18n.ui("Over the 64 MiB limit"))
+                 .font(.caption).foregroundStyle(.orange)
+             } else if item.conflict && !chosen {
+               Text(
+                 item.suggestions.count > 1
+-                  ? "Multiple possible matches" : "Other files match this appearance"
++                  ? I18n.ui("Multiple possible matches") : I18n.ui("Other files match this appearance")
+               )
+               .font(.caption).foregroundStyle(.orange)
+             }
+@@ -568,34 +569,36 @@ private struct AppearancePicker: View {
+         Section {
+           Text(item.path).font(.footnote).foregroundStyle(.secondary)
+           if session.picked(item) {
+-            Button("Leave this file out") {
++            Button(I18n.ui("Leave this file out")) {
+               session.assign(item, to: nil)
+               dismiss()
+             }
+           }
+         }
+         if search.isEmpty && !suggested.isEmpty {
+-          Section("Suggested") { ForEach(suggested) { option($0) } }
++          Section(I18n.ui("Suggested")) { ForEach(suggested) { option($0) } }
+         }
+-        Section("Appearances") { ForEach(slots) { option($0) } }
++        Section(I18n.ui("Appearances")) { ForEach(slots) { option($0) } }
+       }
+-      .navigationTitle("Choose appearance").navigationBarTitleDisplayMode(.inline)
+-      .searchable(text: $search, prompt: "Find an appearance")
+-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
++      .navigationTitle(I18n.ui("Choose appearance")).navigationBarTitleDisplayMode(.inline)
++      .searchable(text: $search, prompt: I18n.ui("Find an appearance"))
++      .toolbar { ToolbarItem(placement: .cancellationAction) { Button(I18n.ui("Cancel")) { dismiss() } } }
+       .confirmationDialog(
+-        "Replace the selected file?",
++        I18n.ui("Replace the selected file?"),
+         isPresented: Binding(
+           get: { replacement != nil }, set: { if !$0 { replacement = nil } }
+         ), titleVisibility: .visible, presenting: replacement
+       ) { slot in
+-        Button("Replace selection") {
++        Button(I18n.ui("Replace selection")) {
+           session.assign(item, to: slot.id)
+           dismiss()
+         }
+-        Button("Cancel", role: .cancel) {}
++        Button(I18n.ui("Cancel"), role: .cancel) {}
+       } message: { slot in
+         Text(
+-          "Use \(item.filename) for \(slot.name) in place of \(session.selected[slot.id] ?? "the existing file")?"
++          I18n.ui(
++            "Use {1} for {2} in place of {3}?", item.filename, slot.name,
++            session.selected[slot.id] ?? I18n.ui("the existing file"))
+         )
+       }
+     }
+@@ -630,10 +633,10 @@ private struct AppearancePicker: View {
+ extension MotionReport.Status {
+   fileprivate var label: String {
+     switch self {
+-    case .full: "Full motion"
+-    case .partial: "Partial animation"
+-    case .staticPose: "Static pose"
+-    case .unsupported: "Unsupported"
++    case .full: I18n.ui("Full motion")
++    case .partial: I18n.ui("Partial animation")
++    case .staticPose: I18n.ui("Static pose")
++    case .unsupported: I18n.ui("Unsupported")
+     }
+   }
+ }
+@@ -662,31 +665,34 @@ private struct MotionBrowser: View {
+     return ScrollView {
+       LazyVStack(alignment: .leading, spacing: 14) {
+         VStack(alignment: .leading, spacing: 8) {
+-          Text("\(included.count) of \(choices.count) models selected").font(.headline)
+-          Text("\(included.count - still) animated · \(still) fixed pose · \(issues.count) skipped")
++          Text(I18n.ui("{1} of {2} models selected", included.count, choices.count)).font(.headline)
++          Text(
++            I18n.ui(
++              "{1} animated · {2} fixed pose · {3} skipped", included.count - still, still, issues.count)
++          )
+             .font(.subheadline.monospacedDigit())
+           Text(
+-            "Fixed poses use your model without body animation. Skipped models keep your current artwork."
++            I18n.ui("Fixed poses use your model without body animation. Skipped models keep your current artwork.")
+           )
+           .font(.subheadline).foregroundStyle(.secondary)
+           if pending > 0 {
+             Button(action: session.retry) {
+               if pending > session.failures.count {
+-                Text("Continue preparing (\(pending))")
++                Text(I18n.ui("Continue preparing ({1})", pending))
+               } else {
+-                Text("Retry failed files (\(pending))")
++                Text(I18n.ui("Retry failed files ({1})", pending))
+               }
+             }.buttonStyle(.bordered)
+           }
+         }
+         HStack {
+           if !issues.isEmpty {
+-            Toggle("Skipped only", isOn: $issuesOnly).toggleStyle(.button)
++            Toggle(I18n.ui("Skipped only"), isOn: $issuesOnly).toggleStyle(.button)
+           }
+           Spacer()
+-          Menu("Select") {
+-            Button("All usable (\(usable.count))") { session.selectUsable(animatedOnly: false) }
+-            Button("Animated only (\(animated))") { session.selectUsable(animatedOnly: true) }
++          Menu(I18n.ui("Select")) {
++            Button(I18n.ui("All usable ({1})", usable.count)) { session.selectUsable(animatedOnly: false) }
++            Button(I18n.ui("Animated only ({1})", animated)) { session.selectUsable(animatedOnly: true) }
+               .disabled(animated == 0)
+           }.disabled(usable.isEmpty)
+         }.font(.subheadline)
+@@ -695,20 +701,20 @@ private struct MotionBrowser: View {
+           row(item)
+           Divider()
+         }
+-        if visible.isEmpty { Text("No models match this filter.").foregroundStyle(.secondary) }
+-        if visible.count > limit { Button("Show more models") { limit += 24 }.frame(minHeight: 44) }
++        if visible.isEmpty { Text(I18n.ui("No models match this filter.")).foregroundStyle(.secondary) }
++        if visible.count > limit { Button(I18n.ui("Show more models")) { limit += 24 }.frame(minHeight: 44) }
+       }.padding(.horizontal, 20).padding(.vertical, 12)
+     }
+-    .searchable(text: $search, prompt: "Name or filename")
++    .searchable(text: $search, prompt: I18n.ui("Name or filename"))
+     .onChange(of: issuesOnly) { limit = 24 }
+     .onChange(of: issues.isEmpty) { if issues.isEmpty { issuesOnly = false } }
+     .onChange(of: search) { limit = 24 }
+     .safeAreaInset(edge: .bottom) {
+       VStack(spacing: 8) {
+-        Text("\(included.count) included · \(artworkSize(bytes)) before packing").font(
++        Text(I18n.ui("{1} included · {2} before packing", included.count, artworkSize(bytes))).font(
+           .subheadline.monospacedDigit())
+         Button(action: session.build) {
+-          Text("Create personal pack").frame(maxWidth: .infinity)
++          Text(I18n.ui("Create personal pack")).frame(maxWidth: .infinity)
+         }.artworkAction().disabled(included.isEmpty)
+       }.padding().background(.thinMaterial)
+     }
+@@ -743,14 +749,14 @@ private struct MotionBrowser: View {
+         Text(model.report.status.label).font(.subheadline.bold())
+           .foregroundStyle(model.report.status == .full ? Color.artworkMint : Color.orange)
+         if !model.report.note.isEmpty {
+-          Text(model.report.note).font(.subheadline).foregroundStyle(.secondary)
++          Text(I18n.ui(model.report.note)).font(.subheadline).foregroundStyle(.secondary)
+         }
+         if model.report.status != .unsupported {
+           HStack {
+-            Button("Preview", systemImage: "eye") {
++            Button(I18n.ui("Preview"), systemImage: "eye") {
+               session.preview(model) { folder in
+                 guard let controller = session.adapter.preview(slot, in: folder) else {
+-                  session.message = "This model has no preview available."
++                  session.message = I18n.ui("This model has no preview available.")
+                   return
+                 }
+                 show(ArtworkPreview(name: name, report: model.report, controller: controller))
+@@ -762,7 +768,7 @@ private struct MotionBrowser: View {
+           }
+         }
+       } else {
+-        Text(session.failures[slot] ?? "Waiting to convert").font(.subheadline).foregroundStyle(
++        Text(session.failures[slot] ?? I18n.ui("Waiting to convert")).font(.subheadline).foregroundStyle(
+           .orange)
+       }
+     }
+@@ -789,7 +795,7 @@ struct ArtworkPreview: Identifiable, View {
+         .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+         .toolbar {
+           ToolbarItem(placement: .confirmationAction) {
+-            Button("Done") { dismiss() }.accessibilityIdentifier("models.closePreview")
++            Button(I18n.ui("Done")) { dismiss() }.accessibilityIdentifier("models.closePreview")
+           }
+         }
+     }
+diff --git a/ios/Console/PersonalImport.swift b/ios/Console/PersonalImport.swift
+index 8dc7b72a3f054c268095a335eb44e862ad8a66e2..afdfe34e999e39f0650cdf8d3e61cb10ac2a8b0d 100644
+--- a/ios/Console/PersonalImport.swift
++++ b/ios/Console/PersonalImport.swift
+@@ -1,6 +1,7 @@
+ import CryptoKit
+ import Foundation
+ import Observation
++import PlatformKit
+ 
+ /// A picked URL remains security scoped for the entire job, including work
+ /// still unwinding after cancellation. Nothing here reopens a source on launch.
+@@ -82,11 +83,11 @@ enum ImportProblem: LocalizedError {
+   case invalid, empty
+   var errorDescription: String? {
+     switch self {
+-    case .permission: return "Choose the original files again to finish this import."
+-    case .changed: return "The source changed. Scan it again to review the new matches."
+-    case .unavailable: return "This model needs to be converted again."
+-    case .invalid: return "This conversion could not be verified."
+-    case .empty: return "Select at least one compatible model."
++    case .permission: return I18n.ui("Choose the original files again to finish this import.")
++    case .changed: return I18n.ui("The source changed. Scan it again to review the new matches.")
++    case .unavailable: return I18n.ui("This model needs to be converted again.")
++    case .invalid: return I18n.ui("This conversion could not be verified.")
++    case .empty: return I18n.ui("Select at least one compatible model.")
+     }
+   }
+ }
+@@ -687,7 +688,7 @@ private func personalWorker<T: Sendable>(_ action: @escaping @Sendable () async
+     let count = job.choices.count
+     for (index, item) in job.choices.enumerated() where results[item.slot] == nil {
+       try Task.checkCancellation()
+-      activity = "Preparing \(index + 1) of \(count)"
++      activity = I18n.ui("Preparing {1} of {2}", index + 1, count)
+       detail = titles[item.slot]?.name ?? item.path
+       fraction = Double(index) / Double(count)
+       let id = UUID()
+@@ -754,7 +755,7 @@ private func personalWorker<T: Sendable>(_ action: @escaping @Sendable () async
+     cache.remember(review) { [weak self] in
+       Task { @MainActor in
+         guard let self, self.job?.id == job.id else { return }
+-        self.message = "Your last change could not be saved for later. Check available storage."
++        self.message = I18n.ui("Your last change could not be saved for later. Check available storage.")
+       }
+     }
+   }
+diff --git a/ios/Console/build.py b/ios/Console/build.py
+index 1be508cd29a1c9658388d0a7569d6c6cfa5520db..ceb89853f02bd8a8107b886a640c7a141f01c15b 100644
+--- a/ios/Console/build.py
++++ b/ios/Console/build.py
+@@ -56,7 +56,8 @@ HOST = (
+     ]
+     + ["Platform/Host/Player.swift"]
+ )
+-ENGINE = ['Platform/Engine/'+name+'.swift' for name in ('Archive', 'Models', 'Packs', 'Session', 'World')]
++ENGINE = ['Platform/Engine/'+name+'.swift' for name in ('Archive', 'I18n', 'Models', 'Packs', 'Session', 'World')]
++LANGUAGES = sorted((IOS / "Console/Localization").glob("*.json"))
+ SHARED = [
+     "Platform/Core/" + name + ".h"
+     for name in ("GameDriver", "GameReadImpl", "GameRead", "GameCore")
+@@ -315,6 +316,8 @@ def export(folder, classic=False, packages=None):
+     for name in hardware(IOS / "Console/Hardware"):
+         if (IOS / "Console/Hardware" / name).is_file():
+             copy("Console/Hardware/" + name)
++    for path in LANGUAGES:
++        copy("Console/Localization/" + path.name)
+     for name in HOST + ENGINE + SHARED + [SHELF_SHADER] + ['Console/'+n for n in ('Main.swift','Empty.swift','Core.c','Mark.swift','build.py')] + [
+             'Platform/Core/module.modulemap', 'Tools/core.sh', 'Tools/mgba.sh', 'Tools/prism_pack.py', 'Tools/PACKS.md',
+             'Console/DISTRIBUTION.md', 'Tests/test_content_store.py', 'Tests/ContentStoreProbe.swift',
+@@ -505,6 +508,13 @@ def spec(classic=False, packages=None, brand=None):
+                     "buildPhase": "resources",
+                 }
+             )
++            targets[name]["sources"].append(
++                {
++                    "path": "Console/Localization",
++                    "type": "folder",
++                    "buildPhase": "resources",
++                }
++            )
+         # Stamp a target-local plist before Xcode processes and signs the app.
+         # Building Classic in parallel must not change the enhanced app's plist.
+         targets[name]["preBuildScripts"] = [
+@@ -538,6 +548,8 @@ def product(app):
+     if app.stem in {APP, CLASSIC}:
+         expected.add("Hardware")
+         expected.update("Hardware/" + n for n in hardware(app.resolve() / "Hardware"))
++        expected.add("Localization")
++        expected.update("Localization/" + p.name for p in LANGUAGES)
+     if not (app/'default.metallib').is_file():
+         raise ValueError('missing compiled shader code')
+     for item in app.rglob('*'):
+@@ -585,6 +597,8 @@ def identity(brand=None, source_install=False):
+     # CFBundleVersion. Supply the same scene and launch keys explicitly.
+     display = {
+         "CFBundleDevelopmentRegion": "$(DEVELOPMENT_LANGUAGE)",
++        # System sheets such as the file picker follow these.
++        "CFBundleLocalizations": ["en", *(p.stem for p in LANGUAGES)],
+         "CFBundleDisplayName": "$(INFOPLIST_KEY_CFBundleDisplayName)",
+         "CFBundleExecutable": "$(EXECUTABLE_NAME)",
+         "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
+diff --git a/ios/Platform/Engine/I18n.swift b/ios/Platform/Engine/I18n.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d8864a31e
+--- /dev/null
++++ b/ios/Platform/Engine/I18n.swift
+@@ -0,0 +1,587 @@
++import Foundation
++
++/// Words for the shell and the games, read from JSON language packs.
++///
++/// The app brings a pack with its own words, names and short messages. A pack that
++/// the player imports adds what is missing, such as story dialogue. Both use the
++/// format of JoeyZ1105/superdream-lang-packs, schema 1, which this is based on.
++public final class I18n: @unchecked Sendable {
++  public static let shared = I18n()
++  public static let didChangeNotification = Notification.Name("I18n.didChange")
++
++  public struct PackInfo: Identifiable, Equatable, Sendable {
++    public let code: String
++    public let nativeName: String
++    public let isCJK: Bool
++    /// The player imported this pack, or an addition to it.
++    public let isExternal: Bool
++    public var id: String { code }
++  }
++
++  public enum ImportError: LocalizedError {
++    case unreadable, format, code
++
++    public var errorDescription: String? {
++      switch self {
++      case .unreadable: return I18n.ui("Could not read the selected language file.")
++      case .format: return I18n.ui("This is not a language pack for this app (schema 1).")
++      case .code: return I18n.ui("The language pack has no valid language code.")
++      }
++    }
++  }
++
++  // MARK: - Words on screen
++
++  /// A word or sentence of the app. Without a translation it stays as it is.
++  public static func ui(_ key: String) -> String {
++    shared.lock.withLock { shared.active?.word(key) ?? key }
++  }
++
++  /// The same with names or numbers filled in, as in "Version {1}".
++  public static func ui(_ key: String, _ values: Any...) -> String {
++    values.enumerated().reduce(ui(key)) {
++      $0.replacingOccurrences(of: "{\($1.offset + 1)}", with: "\($1.element)")
++    }
++  }
++
++  /// A word that an enhanced game screen adds itself.
++  public static func game(_ game: String, ui key: String) -> String {
++    shared.lock.withLock {
++      guard let pack = shared.active else { return key }
++      return pack.games[game]?.word(key) ?? pack.word(key) ?? key
++    }
++  }
++
++  /// A name from the game, such as a move or a place.
++  public static func game(_ game: String, term kind: String, _ value: String) -> String {
++    shared.lock.withLock { shared.active?.games[game]?.name(value, kind) ?? value }
++  }
++
++  /// A message from the game.
++  public static func game(
++    _ game: String, paragraph raw: String, playerName: String, isGirl: Bool
++  ) -> String {
++    shared.lock.withLock {
++      guard !raw.isEmpty, let words = shared.active?.games[game] else { return raw }
++      let key = [game, playerName, isGirl ? "1" : "0", raw].joined(separator: "\u{1F}")
++      if let known = shared.cache[key] { return known }
++      let text = words.message(raw, player: playerName, girl: isGirl) ?? raw
++      if shared.cache.count >= 4096 { shared.cache.removeAll(keepingCapacity: true) }
++      shared.cache[key] = text
++      return text
++    }
++  }
++
++  // MARK: - Languages
++
++  private let lock = NSLock()
++  private static let preference = "appLanguage"
++  private var packs = [String: Pack]()
++  private var selected = UserDefaults.standard.string(forKey: I18n.preference) ?? "auto"
++  private var active: Pack?
++  private var cache = [String: String]()
++
++  private init() { load() }
++
++  /// The player's choice, or "auto" to follow the system.
++  public var selectedCode: String { lock.withLock { selected } }
++  public var activeCode: String { lock.withLock { active?.info.code ?? "en" } }
++  public var isEnglish: Bool { lock.withLock { active == nil } }
++  public var isCJK: Bool { lock.withLock { active?.info.isCJK ?? false } }
++  public var availablePacks: [PackInfo] {
++    [PackInfo(code: "en", nativeName: "English", isCJK: false, isExternal: false)]
++      + lock.withLock { packs.values.map(\.info) }.sorted { $0.code < $1.code }
++  }
++
++  public func setLanguage(_ code: String) {
++    change {
++      selected = code
++      activate()
++    }
++  }
++
++  /// Checks a file, keeps a copy and switches to its language.
++  @discardableResult
++  public func importPack(from url: URL) throws -> PackInfo {
++    let scoped = url.startAccessingSecurityScopedResource()
++    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
++    guard let data = try? Data(contentsOf: url), !data.isEmpty, data.count <= 32 << 20 else {
++      throw ImportError.unreadable
++    }
++    guard let file = try? JSONDecoder().decode(File.self, from: data), file.schema == 1 else {
++      throw ImportError.format
++    }
++    guard file.hasCode else { throw ImportError.code }
++    try FileManager.default.createDirectory(at: Self.imported, withIntermediateDirectories: true)
++    try data.write(to: Self.imported.appendingPathComponent(file.code + ".json"), options: .atomic)
++    change {
++      selected = file.code
++      load()
++    }
++    guard let info = lock.withLock({ packs[file.code]?.info }) else { throw ImportError.format }
++    return info
++  }
++
++  /// Removes what the player imported. A language of the app itself stays.
++  public func removePack(_ code: String) {
++    try? FileManager.default.removeItem(at: Self.imported.appendingPathComponent(code + ".json"))
++    change { load() }
++  }
++
++  private func change(_ work: () -> Void) {
++    lock.withLock {
++      work()
++      cache.removeAll()
++      UserDefaults.standard.set(selected, forKey: Self.preference)
++    }
++    DispatchQueue.main.async {
++      NotificationCenter.default.post(name: Self.didChangeNotification, object: nil)
++    }
++  }
++
++  private static var imported: URL {
++    URL.applicationSupportDirectory.appendingPathComponent("Languages", isDirectory: true)
++  }
++
++  private func load() {
++    var files = [String: [File]]()
++    var added = Set<String>()
++    let own = Bundle.main.url(forResource: "Localization", withExtension: nil)
++    for folder in [Self.imported, own].compactMap({ $0 }) {
++      let found = try? FileManager.default.contentsOfDirectory(
++        at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
++      for url in (found ?? []).sorted(by: { $0.path < $1.path }) where url.pathExtension == "json" {
++        guard let data = try? Data(contentsOf: url),
++          let file = try? JSONDecoder().decode(File.self, from: data), file.schema == 1, file.hasCode
++        else { continue }
++        files[file.code, default: []].append(file)
++        if folder == Self.imported { added.insert(file.code) }
++      }
++    }
++    // The app's own file comes last, so its names and words win.
++    packs = files.mapValues { Pack($0, isExternal: added.contains($0[0].code)) }
++    activate()
++  }
++
++  private func activate() {
++    if selected != "auto", selected != "en", packs[selected] == nil { selected = "auto" }
++    let code =
++      selected == "auto" ? Self.choose(Locale.preferredLanguages, from: Set(packs.keys)) : selected
++    active = code.flatMap { packs[$0] }
++  }
++
++  /// The first language that the player reads and that has a pack. Nothing means English.
++  static func choose(_ languages: [String], from codes: Set<String>) -> String? {
++    for language in languages {
++      let parts = language.split(separator: "-").map(String.init)
++      guard let first = parts.first?.lowercased() else { continue }
++      if first == "en" { return nil }
++      if first == "zh" {
++        let traditional = parts.contains { ["Hant", "TW", "HK", "MO"].contains($0) }
++        let wanted = traditional ? ["zh-Hant", "zh-Hans"] : ["zh-Hans", "zh-Hant"]
++        if let code = wanted.first(where: codes.contains) { return code }
++      }
++      if let code = [language, first].first(where: codes.contains) { return code }
++    }
++    return nil
++  }
++
++  // MARK: - Files
++
++  private struct File: Decodable {
++    struct Game: Decodable {
++      struct Template: Decodable {
++        let pattern, replace: String
++        let args: [String]?
++      }
++      let ui, species, moves, items, abilities, types, natures: [String: String]?
++      let places, trainers, stats, statuses: [String: String]?
++      /// Whole sentences, in full or as a hash of the English paragraph.
++      let opening, exact, hashes: [String: String]?
++      let templates: [Template]?
++      /// Names to correct in an imported pack, so dialogue and screens agree.
++      let corrections: [String: String]?
++    }
++    let schema: Int
++    let code, nativeName: String
++    let isCJK: Bool?
++    let ui: [String: String]?
++    let games: [String: Game]?
++
++    var hasCode: Bool {
++      code.count <= 24 && code != "auto" && code != "en"
++        && code.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil
++    }
++  }
++
++  /// One spelling for every variant: no case, accents, line breaks or curly quotes.
++  /// The hashes of a pack are made from this form, so it can't change.
++  static func plain(_ text: String) -> String {
++    var out = String.UnicodeScalarView()
++    var gap = false
++    for letter in text.unicodeScalars {
++      if letter.properties.isWhitespace {
++        gap = !out.isEmpty
++        continue
++      }
++      if gap { out.append(" ") }
++      gap = false
++      switch letter {
++      case "’", "‘": out.append("'")
++      case "“", "”": out.append("\"")
++      case "…": out.append(contentsOf: "...".unicodeScalars)
++      case "é", "É": out.append("e")
++      case "₽", "$": out.append("¥")
++      default: out.append(letter)
++      }
++    }
++    return String(out).lowercased()
++  }
++
++  private static func hash(_ text: String) -> String {
++    let value = text.utf8.reduce(14_695_981_039_346_656_037 as UInt64) {
++      ($0 ^ UInt64($1)) &* 1_099_511_628_211
++    }
++    let digits = String(value, radix: 16)
++    return String(repeating: "0", count: 16 - digits.count) + digits
++  }
++
++  // MARK: - One language
++
++  private final class Pack {
++    let info: PackInfo
++    private var ui = [String: String]()
++    private(set) var games = [String: Words]()
++
++    init(_ files: [File], isExternal: Bool) {
++      let main = files[files.count - 1]
++      info = PackInfo(
++        code: main.code, nativeName: main.nativeName,
++        isCJK: main.isCJK ?? ["zh", "ja", "ko"].contains { main.code.hasPrefix($0) },
++        isExternal: isExternal)
++      for file in files {
++        ui.learn(file.ui)
++        for (name, game) in file.games ?? [:] {
++          games[name.lowercased()] = Words(game, over: games[name.lowercased()])
++        }
++      }
++    }
++
++    func word(_ key: String) -> String? { ui[key] ?? ui[I18n.plain(key)] }
++  }
++
++  /// The names and sentences of one game.
++  private final class Words {
++    private static let kinds = [
++      "species", "moves", "items", "abilities", "places", "types", "natures", "trainers", "stats",
++      "statuses",
++    ]
++    /// A pack that the player imported. It is asked where this one has nothing.
++    private let under: Words?
++    private var ui = [String: String]()
++    private var names = [String: [String: String]]()
++    private var sentences = [String: String]()
++    private let hashes: [String: String]
++    private let patterns: [Pattern]
++    private let corrections: [(wrong: String, right: String)]
++
++    init(_ game: File.Game, over under: Words?) {
++      self.under = under
++      hashes = game.hashes ?? [:]
++      // The most exact sentence comes first.
++      patterns = (game.templates ?? []).map(Pattern.init).enumerated()
++        .sorted { ($1.element.weight, $0.offset) < ($0.element.weight, $1.offset) }.map(\.element)
++      // A longer name comes first, so that a shorter one can't take half of it.
++      corrections = (game.corrections ?? [:]).map { ($0.key, $0.value) }
++        .sorted { ($1.wrong.count, $0.wrong) < ($0.wrong.count, $1.wrong) }
++      ui.learn(game.ui)
++      sentences.learn(game.opening)
++      sentences.learn(game.exact)
++      let lists = [
++        game.species, game.moves, game.items, game.abilities, game.places, game.types, game.natures,
++        game.trainers, game.stats, game.statuses,
++      ]
++      for (kind, list) in zip(Self.kinds, lists) { names[kind, default: [:]].learn(list) }
++    }
++
++    func word(_ key: String) -> String? {
++      let plain = I18n.plain(key)
++      return ui[key] ?? ui[plain] ?? sentences[plain] ?? hashes[I18n.hash(plain)] ?? under?.word(key)
++    }
++
++    // MARK: Names
++
++    func name(_ value: String, _ kind: String) -> String? {
++      known(value, kind) ?? under?.name(value, kind)
++    }
++
++    private func known(_ value: String, _ kind: String) -> String? {
++      var core = value.trimmingCharacters(in: .whitespacesAndNewlines)
++      var mark = ""
++      if core.hasSuffix(" ♂") || core.hasSuffix(" ♀") {
++        mark = String(core.suffix(2))
++        core = String(core.dropLast(2))
++      }
++      guard !core.isEmpty else { return nil }
++      let key = I18n.plain(core)
++      var hit = names[kind]?[key]
++      if kind == "any" {
++        for other in Self.kinds where hit == nil { hit = names[other]?[key] }
++        hit = hit ?? ui[key]
++      } else if kind == "moves_or_items" {
++        hit = names["moves"]?[key] ?? names["items"]?[key]
++      }
++      if hit == nil, ["any", "places"].contains(kind) { hit = route(key) }
++      if hit == nil, ["any", "items", "moves_or_items"].contains(kind) { hit = machine(key) ?? plural(key) }
++      if hit == nil, ["any", "species"].contains(kind) { hit = fighter(core, key) }
++      if hit == nil, ["any", "species", "trainers"].contains(kind) { hit = trainer(core) }
++      return hit.map { $0 + mark }
++    }
++
++    /// "ROUTE 101"
++    private func route(_ key: String) -> String? {
++      guard key.hasPrefix("route "), let number = Int(key.dropFirst(6)) else { return nil }
++      return ui["route_format"]?.replacingOccurrences(of: "{1}", with: String(number))
++    }
++    /// "TM01"
++    private func machine(_ key: String) -> String? {
++      guard key.hasPrefix("tm") || key.hasPrefix("hm"), key.count > 2,
++        key.dropFirst(2).allSatisfy(\.isNumber)
++      else { return nil }
++      return ui[key.prefix(2) + "_prefix"].map { $0 + key.dropFirst(2) }
++    }
++    /// "POKé BALLS"
++    private func plural(_ key: String) -> String? {
++      key.count > 3 && key.hasSuffix("s") ? names["items"]?[String(key.dropLast())] : nil
++    }
++    /// "Foe ZIGZAGOON". A nickname stays as the player wrote it.
++    private func fighter(_ core: String, _ key: String) -> String? {
++      for (english, label) in [
++        ("foe ", "foe_prefix"), ("the wild ", "wild_prefix"), ("wild ", "wild_prefix"),
++        ("ally ", "ally_prefix"),
++      ] where key.hasPrefix(english) {
++        let rest = String(core.dropFirst(english.count))
++        guard let fighter = name(rest, "species") ?? (rest.count <= 10 ? rest : nil) else { return nil }
++        return ui[label].map { $0 + fighter }
++      }
++      return nil
++    }
++    /// "LEADER ROXANNE". Only the class is known for most trainers.
++    private func trainer(_ core: String) -> String? {
++      let list = names["trainers"] ?? [:]
++      if let hit = list[I18n.plain(core)] { return hit }
++      let words = core.split(separator: " ").map(String.init)
++      guard (2...7).contains(words.count) else { return nil }
++      for cut in stride(from: words.count - 1, through: 1, by: -1) {
++        let person = words[cut...].joined(separator: " ")
++        guard person == person.uppercased(), !person.contains(where: ".!?,".contains),
++          let role = list[I18n.plain(words[..<cut].joined(separator: " "))]
++        else { continue }
++        if let known = list[I18n.plain(person)] { return role + known }
++        if words.count - cut == 1 || person.contains(" & ") { return role + " " + person }
++      }
++      return nil
++    }
++
++    // MARK: Sentences
++
++    func message(_ raw: String, player: String, girl: Bool) -> String? {
++      guard var text = find(raw, player: player, girl: girl) else { return nil }
++      if text.contains("{") {
++        let rival = girl ? "BRENDAN" : "MAY"
++        for (key, value) in [
++          ("{PLAYER}", player.isEmpty ? ui["player"] ?? player : player),
++          ("{RIVAL}", names["trainers"]?[rival.lowercased()] ?? rival), ("{KUN}", ""),
++        ] { text = text.replacingOccurrences(of: key, with: value) }
++      }
++      for (wrong, right) in corrections where text.contains(wrong) {
++        text = text.replacingOccurrences(of: wrong, with: right)
++      }
++      return text
++    }
++
++    private func find(_ raw: String, player: String, girl: Bool) -> String? {
++      if let hit = whole(raw) { return hit }
++      let forms = Self.forms(raw, player: player, girl: girl)
++      for form in forms { if let hit = whole(form) { return hit } }
++      var best: (text: String, weight: Int)?
++      for form in [raw] + forms {
++        if let hit = match(form), hit.weight > best?.weight ?? .min { best = hit }
++      }
++      if let best { return best.text }
++      // "MOM: See? Isn't it nice in here, too?"
++      if let colon = raw.prefix(28).firstIndex(of: ":") {
++        let speaker = String(raw[..<colon])
++        let body = raw[raw.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
++        let known = name(speaker, "trainers")
++        if !body.isEmpty, known != nil || speaker == speaker.uppercased(),
++          let text = find(body, player: player, girl: girl)
++        {
++          return (known ?? speaker) + "：" + text
++        }
++      }
++      // A list, when every line is known. Half a translation reads worse than none.
++      let lines = raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
++      guard lines.count > 1 else { return nil }
++      var out = [String]()
++      for line in lines {
++        if line.allSatisfy(\.isWhitespace) {
++          out.append(line)
++        } else {
++          guard let text = whole(line) ?? match(line)?.text else { return nil }
++          out.append(text)
++        }
++      }
++      return out.joined(separator: "\n")
++    }
++
++    /// The same sentence with the names that change from game to game marked.
++    private static func forms(_ raw: String, player: String, girl: Bool) -> [String] {
++      func mark(_ text: String, _ word: String, _ token: String) -> String {
++        guard !word.isEmpty, text.contains(word) else { return text }
++        let name = NSRegularExpression.escapedPattern(for: word)
++        return text.replacingOccurrences(
++          of: "(?<![A-Za-z0-9])" + name + "(?![A-Za-z0-9])", with: token, options: .regularExpression)
++      }
++      let named = mark(raw, player, "{PLAYER}")
++      let rival = mark(raw, girl ? "BRENDAN" : "MAY", "{RIVAL}")
++      let both = mark(rival, player, "{PLAYER}")
++      var seen = Set([raw])
++      return [named, both, rival].filter { seen.insert($0).inserted }
++    }
++
++    private func whole(_ raw: String) -> String? {
++      if let hit = word(raw) { return hit }
++      return raw.count <= 32 && !raw.contains(where: ".!?".contains) ? name(raw, "any") : nil
++    }
++
++    /// What can stand in a gap although no list has it. A nickname has ten letters at most.
++    private static func isNickname(_ value: String) -> Bool {
++      let words = value.split(separator: " ")
++      return value.count <= 12 && (words.count < 2 || !words.contains { $0.first!.isLowercase })
++    }
++
++    private func match(_ raw: String) -> (text: String, weight: Int)? {
++      fill(raw, self) ?? under?.fill(raw, self)
++    }
++
++    /// Finds the sentence, and asks the first pack for the names in its gaps.
++    private func fill(_ raw: String, _ first: Words) -> (text: String, weight: Int)? {
++      let bytes = Array(I18n.plain(raw).utf8)
++      guard !bytes.isEmpty else { return nil }
++      var line = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
++      for (fancy, plain) in [
++        ("’", "'"), ("‘", "'"), ("“", "\""), ("”", "\""), ("…", "..."), ("₽", "¥"), ("$", "¥"),
++      ] where line.contains(fancy) { line = line.replacingOccurrences(of: fancy, with: plain) }
++      let text = line as NSString
++      var best: (text: String, weight: Int, strange: Int)?
++      next: for pattern in patterns where pattern.fits(bytes) {
++        // A sentence with one gap more can still be the better one, as in "found one TM39 PSYCHIC!"
++        if let best, pattern.weight < best.weight - 4 { break }
++        guard
++          let hit = pattern.regex?.firstMatch(
++            in: line, range: NSRange(location: 0, length: text.length))
++        else { continue }
++        var out = pattern.replace
++        var strange = 0
++        for i in 1..<max(1, hit.numberOfRanges) where hit.range(at: i).location != NSNotFound {
++          let value = text.substring(with: hit.range(at: i))
++          let kind = i <= pattern.args.count ? pattern.args[i - 1] : "raw"
++          let known =
++            kind == "raw" ? nil : kind == "text" ? first.whole(value) : first.name(value, kind)
++          // Half a translation reads worse than none.
++          if known == nil, kind != "raw" {
++            guard Self.isNickname(value) else { continue next }
++            strange += 1
++          }
++          out = out.replacingOccurrences(of: "{\(i)}", with: known ?? value)
++        }
++        // The same words can be about a move or an item. The one that knows its name wins.
++        if strange < best?.strange ?? .max { best = (out, pattern.weight, strange) }
++        if strange == 0 { break }
++      }
++      return best.map { ($0.text, $0.weight) }
++    }
++  }
++
++  /// A sentence with gaps, as a regular expression over its English form.
++  private final class Pattern {
++    let replace: String
++    let args: [String]
++    /// The sentence with the most letters of its own wins.
++    let weight: Int
++    private let source: String
++    private let anchor: [UInt8]
++    lazy var regex = try? NSRegularExpression(pattern: source, options: .caseInsensitive)
++
++    init(_ template: File.Game.Template) {
++      source = template.pattern
++      replace = template.replace
++      args = template.args ?? []
++      let (runs, gaps) = Self.literals(source)
++      let letters = runs.reduce(0) { $0 + $1.filter { !$0.isWhitespace }.count }
++      weight = letters * 3 - gaps * 2 + (source.contains("PLAYER") ? 40 : 0)
++      anchor = Array((runs.map(I18n.plain).max { $0.utf8.count < $1.utf8.count } ?? "").utf8)
++    }
++
++    /// Most sentences fail here, before their expression is even compiled.
++    func fits(_ line: [UInt8]) -> Bool {
++      guard let first = anchor.first else { return true }
++      guard line.count >= anchor.count else { return false }
++      for start in 0...(line.count - anchor.count) where line[start] == first {
++        if line[start..<(start + anchor.count)].elementsEqual(anchor) { return true }
++      }
++      return false
++    }
++
++    /// The fixed text between the gaps, and how many gaps there are.
++    private static func literals(_ pattern: String) -> ([String], Int) {
++      let letters = Array(pattern)
++      var runs = [""]
++      var gaps = 0, depth = 0, i = 0
++      while i < letters.count {
++        let letter = letters[i]
++        i += 1
++        if letter == "\\" {
++          guard i < letters.count else { break }
++          let next = letters[i]
++          i += 1
++          if depth > 0 { continue }
++          if next.isLetter || next.isNumber { runs.append("") } else { runs[runs.count - 1].append(next) }
++        } else if letter == "[" {
++          while i < letters.count, letters[i] != "]" { i += 1 }
++          i += 1
++          if depth == 0 { runs.append("") }
++        } else if letter == "(" {
++          gaps += depth == 0 ? 1 : 0
++          depth += 1
++          runs.append("")
++        } else if letter == ")" {
++          depth -= 1
++        } else if depth > 0 {
++          continue
++        } else if letter == "?" || letter == "*" {
++          // The letter before may be missing.
++          if !runs[runs.count - 1].isEmpty { runs[runs.count - 1].removeLast() }
++          runs.append("")
++        } else if "^$.+|{}".contains(letter) {
++          runs.append("")
++        } else {
++          runs[runs.count - 1].append(letter)
++        }
++      }
++      return (runs, gaps)
++    }
++  }
++}
++
++extension [String: String] {
++  /// Keeps each key as written and in its plain form.
++  fileprivate mutating func learn(_ list: [String: String]?) {
++    guard let list else { return }
++    for key in list.keys.sorted() {
++      self[key] = list[key]
++      self[I18n.plain(key)] = list[key]
++    }
++  }
++}
+diff --git a/ios/Platform/Engine/Models.swift b/ios/Platform/Engine/Models.swift
+index 26a0f9ea393d12fe4e30d6fe03b6e1529a86c1c1..7283c17a194e8b34bfb4b2ffe03772e0e5bdca72 100644
+--- a/ios/Platform/Engine/Models.swift
++++ b/ios/Platform/Engine/Models.swift
+@@ -10,7 +10,7 @@ public enum ImportError: String, LocalizedError {
+   case needsBase = "Install the complete base pack before replacements."
+   case snapshot = "Cannot restore this session. The original save is intact."
+   case occupied = "Close the active cartridge first."
+-  public var errorDescription: String? { rawValue }
++  public var errorDescription: String? { I18n.ui(rawValue) }
+ }
+ 
+ func hash(_ data: Data) -> String {
+diff --git a/ios/Platform/Engine/Session.swift b/ios/Platform/Engine/Session.swift
+index 8a63a244138e0856f51e6325df976f783b2ac336..4198de83e300d00592bec4c7e0d47b63d32abaac 100644
+--- a/ios/Platform/Engine/Session.swift
++++ b/ios/Platform/Engine/Session.swift
+@@ -148,7 +148,7 @@ private func identity(_ file: URL) throws -> String {
+     var notice: String?
+     if found, !current {
+       notice =
+-        "Your quick resume was older than your in-game save, so the game started from your in-game save."
++        I18n.ui("Your quick resume was older than your in-game save, so the game started from your in-game save.")
+     }
+     do {
+       if current {
+@@ -162,7 +162,7 @@ private func identity(_ file: URL) throws -> String {
+             throw ImportError.snapshot
+           }
+           notice =
+-            "Your quick resume couldn’t be opened, so the game started from your in-game save."
++            I18n.ui("Your quick resume couldn’t be opened, so the game started from your in-game save.")
+         }
+       }
+     } catch {
+@@ -174,7 +174,7 @@ private func identity(_ file: URL) throws -> String {
+         warnings = pack.warnings
+         view = try adapter.init(pack, cartridge: Data(contentsOf: item.url, options: .mappedIfSafe))
+       }
+-    } catch { warnings = ["Using original video. " + error.localizedDescription] }
++    } catch { warnings = [I18n.ui("Using original video. ") + error.localizedDescription] }
+     if let notice { warnings.insert(notice, at: 0) }
+     saved = try? QuickResume.digest(battery)
+     Self.owner = self
+diff --git a/ios/Platform/Host/Player.swift b/ios/Platform/Host/Player.swift
+index cd241aeeaed88c16850f72f35886d28c59bcbc0b..79d37fffaea5c30d0b315fccb41efd1c827fae34 100644
+--- a/ios/Platform/Host/Player.swift
++++ b/ios/Platform/Host/Player.swift
+@@ -638,9 +638,9 @@ struct Player: View {
+       }
+     }
+     .alert(
+-      "Cartridge", isPresented: Binding(get: { errorText != nil }, set: { _ in errorText = nil })
++      I18n.ui("Cartridge"), isPresented: Binding(get: { errorText != nil }, set: { _ in errorText = nil })
+     ) {
+-      Button("OK") {}
++      Button(I18n.ui("OK")) {}
+     } message: {
+       Text(errorText ?? "")
+     }
