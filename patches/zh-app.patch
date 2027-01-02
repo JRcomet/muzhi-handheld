@@ -2267,10 +2267,10 @@ index 2045ca86625f2d2ce68f324e1f75504b72fe058b..e22a020d5dcfae84a354dcf381e98275
        pulse = max(0, pulse - 0.025)
 diff --git a/ios/Platform/Engine/I18n.swift b/ios/Platform/Engine/I18n.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d8864a31e
+index 0000000000000000000000000000000000000000..8379f678b99841d54c3c5493a77f491c6c0f02e3
 --- /dev/null
 +++ b/ios/Platform/Engine/I18n.swift
-@@ -0,0 +1,587 @@
+@@ -0,0 +1,618 @@
 +import Foundation
 +
 +/// Words for the shell and the games, read from JSON language packs.
@@ -2521,6 +2521,34 @@ index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d
 +
 +  // MARK: - One language
 +
++  /// Puts the names of an imported pack right. It reads the text once, so the
++  /// right name of one person can be the wrong name of another.
++  private struct Mender {
++    private let names: [(wrong: String, right: String)]
++
++    init(_ list: [String: String]) {
++      // A longer name comes first, so that a shorter one can't take half of it.
++      names = list.map { ($0.key, $0.value) }
++        .sorted { ($1.wrong.count, $0.wrong) < ($0.wrong.count, $1.wrong) }
++    }
++
++    func mend(_ text: String) -> String {
++      guard names.contains(where: { text.contains($0.wrong) }) else { return text }
++      var out = ""
++      var rest = Substring(text)
++      while let letter = rest.first {
++        if let name = names.first(where: { rest.hasPrefix($0.wrong) }) {
++          out += name.right
++          rest = rest.dropFirst(name.wrong.count)
++        } else {
++          out.append(letter)
++          rest = rest.dropFirst()
++        }
++      }
++      return out
++    }
++  }
++
 +  private final class Pack {
 +    let info: PackInfo
 +    private var ui = [String: String]()
@@ -2556,7 +2584,8 @@ index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d
 +    private var sentences = [String: String]()
 +    private let hashes: [String: String]
 +    private let patterns: [Pattern]
-+    private let corrections: [(wrong: String, right: String)]
++    /// What the pack above this one wants to read differently here.
++    private var mender: Mender?
 +
 +    init(_ game: File.Game, over under: Words?) {
 +      self.under = under
@@ -2564,9 +2593,6 @@ index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d
 +      // The most exact sentence comes first.
 +      patterns = (game.templates ?? []).map(Pattern.init).enumerated()
 +        .sorted { ($1.element.weight, $0.offset) < ($0.element.weight, $1.offset) }.map(\.element)
-+      // A longer name comes first, so that a shorter one can't take half of it.
-+      corrections = (game.corrections ?? [:]).map { ($0.key, $0.value) }
-+        .sorted { ($1.wrong.count, $0.wrong) < ($0.wrong.count, $1.wrong) }
 +      ui.learn(game.ui)
 +      sentences.learn(game.opening)
 +      sentences.learn(game.exact)
@@ -2575,11 +2601,19 @@ index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d
 +        game.trainers, game.stats, game.statuses,
 +      ]
 +      for (kind, list) in zip(Self.kinds, lists) { names[kind, default: [:]].learn(list) }
++      if let list = game.corrections { under?.correct(list) }
 +    }
++
++    private func correct(_ list: [String: String]) {
++      mender = Mender(list)
++      under?.correct(list)
++    }
++    private func mended(_ text: String) -> String { mender?.mend(text) ?? text }
 +
 +    func word(_ key: String) -> String? {
 +      let plain = I18n.plain(key)
-+      return ui[key] ?? ui[plain] ?? sentences[plain] ?? hashes[I18n.hash(plain)] ?? under?.word(key)
++      let hit = ui[key] ?? ui[plain] ?? sentences[plain] ?? hashes[I18n.hash(plain)]
++      return hit.map(mended) ?? under?.word(key)
 +    }
 +
 +    // MARK: Names
@@ -2608,7 +2642,7 @@ index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d
 +      if hit == nil, ["any", "items", "moves_or_items"].contains(kind) { hit = machine(key) ?? plural(key) }
 +      if hit == nil, ["any", "species"].contains(kind) { hit = fighter(core, key) }
 +      if hit == nil, ["any", "species", "trainers"].contains(kind) { hit = trainer(core) }
-+      return hit.map { $0 + mark }
++      return hit.map { mended($0) + mark }
 +    }
 +
 +    /// "ROUTE 101"
@@ -2666,9 +2700,6 @@ index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d
 +          ("{PLAYER}", player.isEmpty ? ui["player"] ?? player : player),
 +          ("{RIVAL}", names["trainers"]?[rival.lowercased()] ?? rival), ("{KUN}", ""),
 +        ] { text = text.replacingOccurrences(of: key, with: value) }
-+      }
-+      for (wrong, right) in corrections where text.contains(wrong) {
-+        text = text.replacingOccurrences(of: wrong, with: right)
 +      }
 +      return text
 +    }
@@ -2755,7 +2786,7 @@ index 0000000000000000000000000000000000000000..1b4a903b6fa8afcd236eafbbcc514b9d
 +          let hit = pattern.regex?.firstMatch(
 +            in: line, range: NSRange(location: 0, length: text.length))
 +        else { continue }
-+        var out = pattern.replace
++        var out = mended(pattern.replace)
 +        var strange = 0
 +        for i in 1..<max(1, hit.numberOfRanges) where hit.range(at: i).location != NSNotFound {
 +          let value = text.substring(with: hit.range(at: i))
