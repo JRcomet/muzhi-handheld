@@ -54,12 +54,8 @@ for kind in ("species", "moves", "items", "abilities", "natures", "types", "plac
     for key, value in game[kind].items(): case("name", key, value, term=kind)
 for english, chinese in SAMPLES["species"][:4]: case("name", english, chinese, term="species")
 for english, chinese in SAMPLES["trainers"]: case("name", english, chinese, term="trainers")
-fixes = sorted(game.get("corrections", {}).items(), key=lambda x: (-len(x[0]), x[0]))
-def fixed(text):
-    for a, b in fixes: text = text.replace(a, b)
-    return text
 for key, value in game["exact"].items():
-    case("text", broken(key.replace("{PLAYER}", "HARRY")), fixed(value.replace("{PLAYER}", "HARRY")))
+    case("text", broken(key.replace("{PLAYER}", "HARRY")), value.replace("{PLAYER}", "HARRY"))
 for item in game["templates"]:
     args = item["args"]
     for turn in range(3):
@@ -71,7 +67,7 @@ for item in game["templates"]:
             lambda m: next(fill)[0] if m.group(1) else "HARRY" if m.group(2) else m.group(3) or "", item["pattern"])
         chinese = item["replace"].replace("{PLAYER}", "HARRY")
         for n, pick in enumerate(picks, 1): chinese = chinese.replace("{%d}" % n, pick[1])
-        case("text", broken(english), fixed(chinese))
+        case("text", broken(english), chinese)
 # Nothing is half translated, and nothing is invented.
 for text in ("I finally obtained the thing that I have always wanted.", "My brother used the whole afternoon!", "Hey, HARRY! Let's go!",
              "ZIGZAGOON and I are best friends!", "HELLO WORLD", "…"): case("text", text, text)
@@ -112,6 +108,23 @@ with tempfile.TemporaryDirectory() as folder:
         print("with an imported story pack:" if story else "the app's own words:", end=" ", flush=True)
         run = subprocess.run([folder / "words", folder / "cases.json"], env={**os.environ, "SUPPORT": str(support)})
         if run.returncode: problems.append("some entries come out wrong")
+
+    # A made-up pack with the names that fan translations use. The right name of one twin is the
+    # wrong name of the other, and a sentence of our own pack keeps its names.
+    told = {"TATE: We are the twins!": "小南：我们是双胞胎！", "LIZA: We are the twins!": "小兰：我们是双胞胎！",
+            "GLACIA: Come in, {PLAYER}.": "小枫：进来吧，{PLAYER}。", "MR. BRINEY: To BRINEY'S ship!": "布里尼先生：上布里尼的船！"}
+    want = ["小枫：我们是双胞胎！", "小南：我们是双胞胎！", "波妮：进来吧，HARRY。", "哈奇老人：上哈奇的船！"]
+    gaps = [{"pattern": "^TATE has seen (.+?) and told LIZA\\.$", "replace": "小南见到了{1}，告诉了小兰。", "args": ["species"]}]
+    made = {"schema": 1, "code": "zh-Hans", "nativeName": "test", "isCJK": True,
+            "games": {"emerald": {"exact": told, "templates": gaps}}}
+    (support / "Languages/zh-Hans.json").write_text(json.dumps(made, ensure_ascii=False), encoding="utf-8")
+    todo = [dict(kind="text", english=broken(a.replace("{PLAYER}", "HARRY")), chinese=b) for a, b in zip(told, want)]
+    todo += [dict(kind="text", english="TATE has seen ZIGZAGOON and told LIZA.", chinese="小枫见到了蛇纹熊，告诉了小南。"),
+             dict(kind="name", english="TATE&LIZA", chinese=game["trainers"]["TATE&LIZA"], term="trainers")]
+    (folder / "cases.json").write_text(json.dumps(todo, ensure_ascii=False), encoding="utf-8")
+    print("names of an imported pack:", end=" ", flush=True)
+    run = subprocess.run([folder / "words", folder / "cases.json"], env={**os.environ, "SUPPORT": str(support)})
+    if run.returncode: problems.append("a name of an imported pack comes out wrong")
 
 print(f"{len(asked)} words asked for in the source, {len(missing)} without Chinese")
 if problems: sys.exit("\n".join(problems))
