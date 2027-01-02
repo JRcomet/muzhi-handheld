@@ -1,4 +1,4 @@
-# 临时测试：在云端 Mac 上按真实用法点一遍中文界面，查完就删掉这个分支
+# 临时测试：没有游戏文件也能把战斗菜单画出来，看键盘选中的样子。查完就删掉这个分支
 name: Keyboard test
 on:
   push:
@@ -6,207 +6,184 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  keys:
-    runs-on: macos-26
-    timeout-minutes: 20
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
     steps:
-      - name: 取回 App
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          name: mac-built
-          path: built
-          run-id: 53247463212
-          github-token: ${{ github.token }}
-
-      - name: 准备工具
+          repository: huseinzol05/superdream-mac
+          ref: 6e561112d888525539e1a2fc424a59e4e0e8d14d
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: chinese
+          path: mine
+          persist-credentials: false
+      - name: 加上中文、键位和测试画面
         run: |
           set -eu
-          cat > tool.swift <<'SWIFT'
-          import AppKit
-          import ApplicationServices
-          import Carbon
+          for name in zh-app zh-emerald mac-keys zh-mac; do git apply --index --3way "mine/patches/$name.patch"; done
+          mkdir -p ios/Console/Localization
+          cp mine/localization/zh-Hans.json ios/Console/Localization/
+          cat > ios/Packages/Emerald/Sources/BattlePreview.swift <<'SWIFT'
+          import CartridgeUI
+          import UIKit
 
-          func value(_ source: TISInputSource, _ key: CFString) -> String {
-            guard let raw = TISGetInputSourceProperty(source, key) else { return "" }
-            return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
-          }
-          func sources(_ all: Bool) -> [TISInputSource] {
-            TISCreateInputSourceList(nil, all).takeRetainedValue() as! [TISInputSource]
-          }
-          func pause(_ ms: Int) { usleep(UInt32(ms) * 1000) }
-          func mouse(_ type: CGEventType, _ point: CGPoint) {
-            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
-              .post(tap: .cghidEventTap)
-          }
-          func click(_ point: CGPoint, _ ms: Int) {
-            mouse(.mouseMoved, point); pause(80)
-            mouse(.leftMouseDown, point); pause(ms)
-            mouse(.leftMouseUp, point); pause(150)
-          }
-          func key(_ code: Int, _ ms: Int) {
-            // 真键盘只有方向键带 fn 标记。别的键不清掉，系统会当成 fn 快捷键
-            let flags: CGEventFlags = (123...126).contains(code) ? [.maskSecondaryFn, .maskNumericPad] : []
-            for down in [true, false] {
-              let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
-              event?.flags = flags
-              event?.post(tap: .cghidEventTap)
-              pause(down ? ms : 100)
-            }
-          }
-          func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-            var result: CFTypeRef?
-            return AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success ? result : nil
-          }
-          func labels(_ element: AXUIElement) -> [String] {
-            ["AXTitle", "AXDescription", "AXValue", "AXIdentifier"].compactMap { attribute(element, $0) as? String }
-              .filter { !$0.isEmpty }
-          }
-          func rect(_ element: AXUIElement) -> CGRect? {
-            guard let p = attribute(element, "AXPosition"), let s = attribute(element, "AXSize") else { return nil }
-            var origin = CGPoint.zero, size = CGSize.zero
-            AXValueGetValue(p as! AXValue, .cgPoint, &origin)
-            AXValueGetValue(s as! AXValue, .cgSize, &size)
-            return CGRect(origin: origin, size: size)
-          }
-          func walk(_ element: AXUIElement, _ depth: Int, _ visit: (AXUIElement, Int) -> Bool) -> AXUIElement? {
-            if visit(element, depth) { return element }
-            guard depth < 40 else { return nil }
-            for child in (attribute(element, "AXChildren") as? [AXUIElement]) ?? [] {
-              if let found = walk(child, depth + 1, visit) { return found }
-            }
-            return nil
-          }
-          func application(_ name: String) -> AXUIElement {
-            guard let app = NSWorkspace.shared.runningApplications.first(where: {
-              $0.executableURL?.lastPathComponent == name
-            }) else { print("no process \(name)"); exit(2) }
-            return AXUIElementCreateApplication(app.processIdentifier)
-          }
+          /// Test only. Draws the real battle menu without a game file.
+          public final class BattlePreview: UIViewController {
+            private let hud = EncounterHUD()
+            private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PREVIEW_OUT"] ?? NSTemporaryDirectory())
+            private var log = ""
+            private var started = false
 
-          let a = CommandLine.arguments
-          switch a[1] {
-          case "source":
-            print(value(TISCopyCurrentKeyboardInputSource().takeRetainedValue(), kTISPropertyInputSourceID))
-          case "use":
-            for source in sources(true) where a[2].hasPrefix(value(source, kTISPropertyInputSourceID)) {
-              let id = value(source, kTISPropertyInputSourceID)
-              print("enable", id, TISEnableInputSource(source))
+            public override func viewDidLoad() {
+              super.viewDidLoad()
+              view.backgroundColor = UIColor(red: 0.36, green: 0.52, blue: 0.24, alpha: 1)
+              hud.revert = {}
+              view.addSubview(hud)
             }
-            for source in sources(false) where value(source, kTISPropertyInputSourceID) == a[2] {
-              print("select", a[2], TISSelectInputSource(source))
+            public override func viewDidLayoutSubviews() {
+              super.viewDidLayoutSubviews()
+              hud.frame = view.bounds
+              hud.layout = Layout(view.bounds, division: nil, classic: false)
+              hud.setNeedsLayout()
             }
-          case "window":
-            let window = walk(application(a[2]), 0) { e, _ in attribute(e, "AXRole") as? String == "AXWindow" }
-            if let r = window.flatMap(rect) { print(Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)) }
-          case "tree":
-            _ = walk(application(a[2]), 0) { e, depth in
-              let text = labels(e).joined(separator: " | ").prefix(90)
-              let role = attribute(e, "AXRole") as? String ?? "?"
-              if !text.isEmpty, role != "AXMenuItem", role != "AXMenuBarItem", role != "AXMenu" {
-                print(String(repeating: " ", count: depth), role, text, rect(e).map { "\($0)" } ?? "")
+            public override func viewDidAppear(_ animated: Bool) {
+              super.viewDidAppear(animated)
+              guard !started else { return }
+              started = true
+              Task { @MainActor in await self.run() }
+            }
+
+            private func move(_ id: Int32, _ pp: Int32, _ name: String) -> Duel.Attack {
+              var m = BattleMove()
+              m.id = id
+              m.pp = pp
+              withUnsafeMutableBytes(of: &m.name) { raw in
+                for (i, b) in name.utf8.prefix(raw.count - 1).enumerated() { raw[i] = b }
               }
-              return role == "AXMenuBar" ? false : false
+              return Duel.Attack(m)
             }
-          case "tap":
-            guard let hit = walk(application(a[2]), 0, { e, _ in
-              labels(e).contains { $0.caseInsensitiveCompare(a[3]) == .orderedSame } && (rect(e)?.width ?? 0) > 1
-            }), let r = rect(hit) else { print("not found: \(a[3])"); exit(3) }
-            print("tap", a[3], r)
-            // 整行都算一个选单的时候，真正能点的在最右边
-            click(CGPoint(x: a.count > 4 ? r.maxX - 30 : r.midX, y: r.midY), 90)
-          case "scroll":
-            mouse(.mouseMoved, CGPoint(x: Double(a[2])!, y: Double(a[3])!)); pause(100)
-            for _ in 0..<12 {
-              CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(a[4])!, wheel2: 0, wheel3: 0)?
-                .post(tap: .cghidEventTap)
-              pause(30)
+            private func save(_ name: String) {
+              let picture = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
+                view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+              }
+              do { try picture.pngData()?.write(to: out.appendingPathComponent(name + ".png")) } catch { log += "\(name): \(error)\n" }
             }
-          case "click": click(CGPoint(x: Double(a[2])!, y: Double(a[3])!), a.count > 4 ? Int(a[4])! : 90)
-          case "key": key(Int(a[2])!, Int(a[3])!)
-          default: exit(1)
+
+            private func run() async {
+              try? await Task.sleep(nanoseconds: 2_000_000_000)
+              log += "view \(view.bounds.size)\n"
+              let e = Encounter()
+              e.available = true
+              e.duel.active = true
+              e.duel.allyName = "Torchic"
+              e.duel.foeName = "Poochyena"
+              e.ally = Combatant(species: 280, level: 6, hp: 15, maxHP: 22, first: 10, second: 45, pp1: 35, pp2: 40)
+              e.foe = Combatant(species: 286, level: 2, hp: 13, maxHP: 13, first: 33, second: 0, pp1: 35, pp2: 0)
+              e.duel.moves = [move(10, 35, "SCRATCH"), move(45, 40, "GROWL"), move(116, 30, "FOCUS ENERGY")]
+
+              func show(_ name: String, _ mode: Int32, _ cursor: Int32, choices: Bool = false, caption: String = "") async {
+                e.mode = mode
+                e.cursor = cursor
+                e.duel.cursor = cursor
+                e.duel.choices = choices
+                e.caption = caption
+                hud.update(e)
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                hud.update(e)
+                save(name)
+              }
+              for c in 0..<4 { await show("1-commands-\(c)", 4, Int32(c)) }
+              for c in 0..<3 { await show("2-moves-\(c)", 5, Int32(c)) }
+              for c in 0..<2 {
+                await show("3-yesno-\(c)", 3, Int32(c), choices: true, caption: "Will RED change POKéMON?")
+                log += "yes/no: right \(e.input(Pad(keys: 16))) left \(e.input(Pad(keys: 32))) down \(e.input(Pad(keys: 128))) A \(e.input(Pad(keys: 1)))\n"
+              }
+              e.mode = 4
+              e.duel.choices = false
+              log += "commands: right \(e.input(Pad(keys: 16))) left \(e.input(Pad(keys: 32))) down \(e.input(Pad(keys: 128)))\n"
+              try? log.write(to: out.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
+              exit(0)
+            }
           }
           SWIFT
-          swiftc -O tool.swift -o tool
-          python3 -m venv venv
-          venv/bin/pip -q install pillow
+          python3 - <<'PY'
+          import bisect, pathlib
+          p = pathlib.Path("ios/Packages/Emerald/Sources.txt")
+          names = p.read_text().splitlines()
+          bisect.insort(names, "BattlePreview.swift")
+          p.write_text("\n".join(names) + "\n")
+          p = pathlib.Path("ios/Console/Main.swift")
+          t = p.read_text()
+          a = "    ConsoleController(packages: installed, downloads: published)\n"
+          assert t.count(a) == 1 and t.count("import CartridgeUI\n") == 1
+          t = t.replace(a, "    if CommandLine.arguments.contains(\"-BattlePreview\") { return BattlePreview() }\n    return ConsoleController(packages: installed, downloads: published)\n")
+          p.write_text(t.replace("import CartridgeUI\n", "import CartridgeUI\nimport Emerald\n"))
+          PY
+      - name: 编译
+        run: |
+          set -eu
+          command -v cmake || brew install cmake
+          ./setup mac --output "$RUNNER_TEMP/app/Moonshell.app"
+          cd "$RUNNER_TEMP/app" && ditto -c -k --sequesterRsrc --keepParent Moonshell.app ../preview.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-app
+          path: ${{ runner.temp }}/preview.zip
+          retention-days: 3
 
-      - name: 点一遍中文界面
+  draw:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview-app
+          path: built
+      - name: 画出来
         run: |
           set +e -u
-          sw_vers
-          mkdir -p shots release demo
-          ditto -x -k built/muzhi-handheld-mac.zip release
-          unzip -qo built/sunseed-demo.zip -d demo
-          # 剧情语言包只在这里试导入，不会出现在任何附件里
-          curl -fsSL --retry 3 -o demo/zh-Hans.json https://raw.githubusercontent.com/JoeyZ1105/superdream-lang-packs/main/packs/zh-Hans.json
-          ls -l demo
-          app="$(find "$PWD/release" -maxdepth 1 -name '*.app' | head -1)"
-          P=MuzhiHandheld
-          n=10
-          shot() { n=$((n+1)); screencapture -x "shots/$n-$1.png"; echo "shot $n $1"; }
-          front() { osascript -e "tell application \"System Events\" to set frontmost of process \"$P\" to true"; sleep 1; }
-          page() { echo "PAGE $1"; ./tool tree $P | sed -E 's/ \([-0-9., ]+\)$//; s/^ *//' | grep -v -E '^AX(Window|MenuBar)' | sort -u | head -90; }
-          pick() {
-            osascript -e 'tell application "System Events" to keystroke "g" using {command down, shift down}'; sleep 2
-            osascript -e "tell application \"System Events\" to keystroke \"$1\""; sleep 2
-            ./tool key 36 60; sleep 3; ./tool key 36 60; sleep 6
-          }
-          has() { case "$(./tool tree $P)" in *"$1"*) echo "RESULT $1: yes" ;; *) echo "RESULT $1: NO" ;; esac; }
-
-          open -n "$app" --args -AppleLanguages "(zh-Hans)"; sleep 15; front
-          ./tool tap $P 选择游戏; sleep 4
-          pick "$PWD/demo/Sunseed.gba"
-          ./tool tap $P 下载设置; sleep 2
-          shot download-settings; page download-settings
-          ./tool tap $P 进入原版画面; sleep 10
-          shot classic; page classic
-          ./tool key 53 60; sleep 6
-          ./tool key 46 60; sleep 4
-          ./tool tap $P 存档; sleep 4
-          ./tool tap $P 关闭并管理存档; sleep 5
-          shot saves; page saves
-          ./tool tap $P 完成 || ./tool tap $P 关闭; sleep 3
-          shot library; page library
-
-          # 换成英文，再换回来
-          ./tool tap $P 设置; sleep 4
-          ./tool tap $P "显示语言、跟随系统" end; sleep 2
-          shot language-menu; page language-menu
-          ./tool tap $P English || { ./tool key 14 60; sleep 1; ./tool key 36 60; }; sleep 3
-          shot english; page english; has "Display language"
-          ./tool tap $P Done; sleep 3
-          shot library-english; page library-english
-          ./tool tap $P Settings; sleep 4
-          ./tool tap $P "Display language, English" end; sleep 2
-          ./tool tap $P 简体中文; sleep 3
-          shot chinese-again; page chinese-again; has 显示语言
-          pgrep -x $P >/dev/null && echo "RESULT app still running"
-
-      - name: 拼图
-        if: ${{ !cancelled() }}
-        run: |
+          mkdir -p shots app
+          ditto -x -k built/preview.zip app
+          codesign --force --sign - app/Moonshell.app
+          open -n --env "PREVIEW_OUT=$PWD/shots" "$PWD/app/Moonshell.app" --args -AppleLanguages "(zh-Hans)" -BattlePreview
+          for i in $(seq 40); do sleep 2; test -f shots/log.txt && break; done
+          cat shots/log.txt || { echo "no log"; screencapture -x shots/desktop.png; ls "$HOME/Library/Logs/DiagnosticReports"; head -c 6000 "$HOME"/Library/Logs/DiagnosticReports/*Moonshell* ; }
+          ls -l shots
+          python3 -m venv venv && venv/bin/pip -q install pillow
           venv/bin/python - <<'PY'
           import pathlib
           from PIL import Image, ImageDraw
           files = sorted(pathlib.Path("shots").glob("*.png"))
           cells = []
           for f in files:
-              p = Image.open(f).convert("RGB"); p.thumbnail((960, 720))
-              c = Image.new("RGB", (960, p.height + 22), "black"); c.paste(p, (0, 22))
+              p = Image.open(f).convert("RGB")
+              w, h = p.size
+              if f.stem != "desktop": p = p.crop((w // 2 - w // 4, h - h // 3, w // 2 + w // 4, h))
+              p.thumbnail((700, 500))
+              c = Image.new("RGB", (700, p.height + 22), "black"); c.paste(p, (0, 22))
               ImageDraw.Draw(c).text((6, 5), f.stem, fill="yellow"); cells.append(c)
           h = max(c.height for c in cells); rows = (len(cells) + 1) // 2
-          sheet = Image.new("RGB", (960 * 2, h * rows))
-          for i, c in enumerate(cells): sheet.paste(c, ((i % 2) * 960, (i // 2) * h))
-          sheet.save("chinese-screens.png")
+          sheet = Image.new("RGB", (1400, h * rows))
+          for i, c in enumerate(cells): sheet.paste(c, ((i % 2) * 700, (i // 2) * h))
+          sheet.save("battle-menu.png")
           PY
-
-      - name: 上传
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: chinese-screens.png
+          path: battle-menu.png
           archive: false
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: battle-menu-full
+          path: shots
           retention-days: 3
