@@ -93,7 +93,13 @@ with tempfile.TemporaryDirectory() as folder:
     shutil.copy(PACK, folder / "Localization")
     support = folder / "support"
     (support / "Languages").mkdir(parents=True)
-    files = [SOURCE / "ios/Platform/Engine/I18n.swift", ROOT / "zh/main.swift"]
+    # The same code as in the app. Only the folder of imported packs is ours, so that a Mac
+    # neither misses the packs of this test nor shows us the packs of its owner.
+    code = (SOURCE / "ios/Platform/Engine/I18n.swift").read_text(encoding="utf-8")
+    home = "URL.applicationSupportDirectory"
+    if code.count(home) != 1: sys.exit(f"I18n.swift should name {home} once")
+    (folder / "I18n.swift").write_text(code.replace(home, f'URL(fileURLWithPath: "{support}")'), encoding="utf-8")
+    files = [folder / "I18n.swift", ROOT / "zh/main.swift"]
     if sys.platform != "darwin": files.append(ROOT / "zh/Linux.swift")
     swiftc = os.environ.get("SWIFTC", "swiftc")
     subprocess.run([swiftc, "-swift-version", "5", "-O", "-o", folder / "words", *files], check=True)
@@ -106,7 +112,7 @@ with tempfile.TemporaryDirectory() as folder:
             todo = [c for c in cases if c["kind"] != "text" or fnv(plain(c["english"])) not in told]
         (folder / "cases.json").write_text(json.dumps(todo, ensure_ascii=False), encoding="utf-8")
         print("with an imported story pack:" if story else "the app's own words:", end=" ", flush=True)
-        run = subprocess.run([folder / "words", folder / "cases.json"], env={**os.environ, "SUPPORT": str(support)})
+        run = subprocess.run([folder / "words", folder / "cases.json"])
         if run.returncode: problems.append("some entries come out wrong")
 
     # A made-up pack with the names that fan translations use. The right name of one twin is the
@@ -123,7 +129,7 @@ with tempfile.TemporaryDirectory() as folder:
              dict(kind="name", english="TATE&LIZA", chinese=game["trainers"]["TATE&LIZA"], term="trainers")]
     (folder / "cases.json").write_text(json.dumps(todo, ensure_ascii=False), encoding="utf-8")
     print("names of an imported pack:", end=" ", flush=True)
-    run = subprocess.run([folder / "words", folder / "cases.json"], env={**os.environ, "SUPPORT": str(support)})
+    run = subprocess.run([folder / "words", folder / "cases.json"])
     if run.returncode: problems.append("a name of an imported pack comes out wrong")
 
 print(f"{len(asked)} words asked for in the source, {len(missing)} without Chinese")
