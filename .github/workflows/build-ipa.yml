@@ -19,9 +19,9 @@ on:
         required: true
         default: 牧之掌机
       ref:
-        description: 用原作者哪个版本的源码，默认是官方 0.1.0-beta.1 用的那一版
+        description: 用原作者哪个版本的源码，默认是官方 0.1.1-beta.1 加战斗光标修复
         required: true
-        default: 952536ebd0419f8d5b17814e37f4750446da4d68
+        default: 8f4b8c69401b6a977ef2fb73301d7159ee565895
 
 permissions:
   contents: read
@@ -182,7 +182,7 @@ jobs:
 
           iPhone 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面，3D 画面显示中文。
 
-          用 [superdream](https://github.com/achimala/superdream) 的源码编译，原作者 Anshu Chimala，版本 ${commit} ，和 [官方 0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) 用的是同一版源码。在上面加了中文，改了名字、图标和包名。这是非官方版本。
+          用 [superdream](https://github.com/achimala/superdream) 的源码编译，原作者 Anshu Chimala，版本 ${commit} ，就是 [官方 0.1.1-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.1-beta.1) 加上之后的战斗光标修复。在上面加了中文，改了名字、图标和包名。这是非官方版本。
 
           ## 这一版有中文了
 
@@ -199,8 +199,10 @@ jobs:
 
           ## 这一版修了什么
 
-          这些修复都来自原作者的项目。
+          这些都来自原作者的项目。
 
+          - 训练家和路人换成了新模型，要更新一次画质包才看得到。
+          - 战斗里选招式，光标停在哪一招，哪一招就是红的。
           - App 闪退后重开，不会再用旧进度盖掉新存档。
           - 第一场战斗里可以打开宝可梦和背包，3D 不会停住。
           - 下载画质包时网络断一下会接着下，不用从头来。下载时屏幕保持常亮。
@@ -213,9 +215,9 @@ jobs:
           3. 装好以后，在手机的设置 → 通用 → VPN 与设备管理里信任你的 Apple ID，再到设置 → 隐私与安全性里打开开发者模式，手机会重启一次。
           4. 免费 Apple ID 装的 App 7 天到期，到期重装一次。别先删 App，删了存档会一起没。
           5. 包里没有游戏，请导入你自己合法持有的 .gba。绿宝石的 3D 只支持没改过的英文版（revision 0），汉化版开不了 3D。没有游戏的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
-          6. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载，下载时停在那个页面。里面的宝可梦和训练家目前是占位模型。
+          6. 绿宝石的 3D 画质包约 978 MB，由 App 从原作者的 GitHub 下载，下载时停在那个页面。里面的宝可梦和训练家是原作者自己做的占位模型，不是官方模型。
 
-          装过旧版的，直接盖着装，存档和画质包都会留下。装之前最好先导出一次存档。
+          装过旧版的，直接盖着装，存档和画质包都会留下。装之前最好先导出一次存档。装好后再更新一次画质包：在游戏库按住卡带，选 3D 画面，点检查更新，再点下载。
 
           ## 实测
 
@@ -231,7 +233,7 @@ jobs:
 
           A GBA and GBC emulator for iPhone. Import an English copy of Pokémon Emerald to switch between the original screen and a 3D view, in English or Simplified Chinese.
 
-          Built from [superdream](https://github.com/achimala/superdream) by Anshu Chimala, at commit ${commit}, the same source version as the [official 0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1). Changes: a Simplified Chinese interface, and a new name, icon and bundle identifier. This is an unofficial build.
+          Built from [superdream](https://github.com/achimala/superdream) by Anshu Chimala, at commit ${commit}. That is the [official 0.1.1-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.1-beta.1) plus a later battle cursor fix. Changes: a Simplified Chinese interface, and a new name, icon and bundle identifier. This is an unofficial build.
 
           ### New: Simplified Chinese
 
@@ -243,8 +245,10 @@ jobs:
 
           ### What is fixed
 
-          All of these fixes come from the original project.
+          All of these come from the original project.
 
+          - New trainer and townspeople models. Update the graphics pack once to see them.
+          - In battle, the move under the cursor is the red one.
           - Reopening the app after a crash no longer lets older progress overwrite a newer save.
           - Pokémon and Bag open in the first battle, and the 3D view no longer stops there.
           - A short network interruption no longer restarts the graphics download. The screen stays on while it downloads.
@@ -257,9 +261,9 @@ jobs:
           3. On the iPhone, open Settings, then General, then VPN & Device Management, and trust your Apple ID. Then open Settings, go to Privacy & Security and turn on Developer Mode. The phone restarts once.
           4. With a free Apple ID the app expires after 7 days. Install it again over the old one. Do not delete the app first, because that deletes your saves too.
           5. No games are included. Import a .gba file that you legally own. 3D works only with an unmodified English copy of Emerald (revision 0). Translated or patched copies play with the original graphics only. Without a game, you can still see 3D with the demo in sunseed-demo.zip.
-          6. The 3D graphics pack for Emerald is about 694 MB. The app downloads it from the original author's GitHub. Stay on that screen while it downloads. Its Pokémon and trainers are placeholder models for now.
+          6. The 3D graphics pack for Emerald is about 978 MB. The app downloads it from the original author's GitHub. Stay on that screen while it downloads. Its Pokémon and trainers are placeholder models made by the original author, not official models.
 
-          If you have an older version, install this one over it. Your saves and graphics pack stay. Export your saves first to be safe.
+          If you have an older version, install this one over it. Your saves and graphics pack stay. Export your saves first to be safe. Then update the graphics pack once: press and hold the cartridge, choose Enhancements, tap Check for updates, then Download.
 
           ### What has been tested
 

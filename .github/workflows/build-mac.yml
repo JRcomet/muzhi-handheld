@@ -3,7 +3,7 @@
 # 原作：https://github.com/achimala/superdream ，原作者 Anshu Chimala
 # 放到你自己的公开仓库，路径必须是 .github/workflows/build-mac.yml
 #
-# 编译前会把原作者的新修复合进移植版，再加上 patches 里自己的改动：键位设置和中文。
+# 移植版还没合进去的原作者修复，编译前会先合上，再加 patches 里自己的改动：键位设置和中文。
 # 中文词条在 localization，改错字只用改那个文件。
 # 分三段：build 编译，test 实际启动并截图，draft 打包成发布页草稿。
 # 编译进度会缓存，出错后重跑只补没做完的部分。
@@ -19,11 +19,11 @@ on:
       ref:
         description: 用 Mac 移植版哪个版本的源码
         required: true
-        default: 69c68b7a20fecafb697f5f7338928248fa132fa4
+        default: 6e561112d888525539e1a2fc424a59e4e0e8d14d
       fixes:
-        description: 把原作者哪个版本的修复合进来，默认是官方 0.1.0-beta.1 用的那一版
+        description: 要带上原作者哪个版本的修复，默认是官方 0.1.1-beta.1 加战斗光标修复
         required: true
-        default: 952536ebd0419f8d5b17814e37f4750446da4d68
+        default: 8f4b8c69401b6a977ef2fb73301d7159ee565895
       also_macos_15:
         description: 也在 macOS 15 上测一次（这种机器可能要排很久）
         type: boolean
@@ -50,7 +50,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # 说明文件有冲突就用移植版的，代码有冲突就停下来，不硬合
+      # 移植版已经带上的就跳过。说明文件有冲突就用移植版的，代码有冲突就停下来，不硬合
       - name: 合进原作者的修复
         env:
           FIXES: ${{ inputs.fixes }}
@@ -59,6 +59,10 @@ jobs:
           git rev-parse HEAD > "$RUNNER_TEMP/commit.txt"
           git fetch -q --no-tags https://github.com/achimala/superdream "$FIXES"
           git rev-parse FETCH_HEAD > "$RUNNER_TEMP/fixes.txt"
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "移植版已经带上这一版的修复"
+            exit 0
+          fi
           git -c user.name=build -c user.email=build@localhost merge --no-commit --no-ff FETCH_HEAD || true
           git rev-parse -q --verify MERGE_HEAD
           for f in README.md FILE_LICENSES.json; do
@@ -130,10 +134,10 @@ jobs:
           pathlib.Path("LICENSES/NOTICE.txt").write_text(f"""{name} for Mac
 
           Built from https://github.com/huseinzol05/superdream-mac at commit {commit}
-          with the changes up to https://github.com/achimala/superdream at commit {fixes} merged in
+          which includes https://github.com/achimala/superdream up to commit {fixes}
           Mac port by huseinzol05. Original superdream by Anshu Chimala, https://github.com/achimala/superdream
           Changes: app name, bundle identifier, added notice files, Metal shaders recompiled for macOS 15, keyboard settings,
-          and a Simplified Chinese interface, adapted from https://github.com/JoeyZ1105/superdream
+          a battle menu that follows the keyboard, and a Simplified Chinese interface, adapted from https://github.com/JoeyZ1105/superdream
           Official Chinese names come from PokeAPI, https://github.com/PokeAPI/pokeapi, see PokeAPI-BSD-3-Clause.txt
           Modified source: https://github.com/{repo}/tree/{sha}/patches
           Build script: https://github.com/{repo}/blob/{sha}/.github/workflows/build-mac.yml
@@ -424,7 +428,7 @@ jobs:
 
           Mac 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面，3D 画面显示中文。
 
-          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} ，合进了原作者 [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) 的修复，版本 ${fixes} 。在上面加了中文和键位设置，改了名字和包名，着色器按 macOS 15 重新编译。这是非官方版本。
+          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} ，里面带着原作者 [0.1.1-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.1-beta.1) 和之后的战斗光标修复，版本 ${fixes} 。在上面加了中文和键位设置，改了名字和包名，着色器按 macOS 15 重新编译。这是非官方版本。
 
           ## 这一版有中文了
 
@@ -441,8 +445,14 @@ jobs:
 
           ## 这一版修了什么
 
-          这些修复都来自原作者的项目。
+          Mac 版自己加的：
 
+          - 战斗菜单能看到键盘选在哪了。战斗、背包、宝可梦、逃跑排成两行两列，按方向键，选中的那个变红。
+          - 是和否的选择，左右键也能切。
+
+          来自原作者的项目：
+
+          - 训练家和路人换成了新模型，要更新一次画质包才看得到。
           - App 闪退后重开，不会再用旧进度盖掉新存档。
           - 第一场战斗里可以打开宝可梦和背包，3D 不会停住。
           - 下载画质包时网络断一下会接着下，不用从头来。
@@ -454,9 +464,9 @@ jobs:
           2. 下载 muzhi-handheld-mac.zip，解压后把${APP_NAME}拖进应用程序文件夹。
           3. 这个 App 没有苹果的付费签名，第一次打开会被系统拦住。到系统设置的隐私与安全性，在页面下方点仍要打开。
           4. 包里没有游戏，点加号导入你自己合法持有的 .gba。绿宝石的 3D 只支持没改过的英文版（revision 0），汉化版开不了 3D。
-          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家目前是占位模型。
+          5. 绿宝石的 3D 画质包约 978 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家是原作者自己做的占位模型，不是官方模型。
 
-          装过旧版的，先退出旧版，拖进去选替换，存档和画质包都会留下。
+          装过旧版的，先退出旧版，拖进去选替换，存档和画质包都会留下。再更新一次画质包：在游戏库按住卡带，选 3D 画面，点检查更新，再点下载。
 
           没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点从文件导入，选 Garden.prismpack，最后点进入 3D 版。
 
@@ -493,7 +503,7 @@ jobs:
 
           A GBA and GBC emulator for Mac. Import an English copy of Pokémon Emerald to switch between the original screen and a 3D view, in English or Simplified Chinese.
 
-          Mac port by [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit}), original by [Anshu Chimala](https://github.com/achimala/superdream). Built from the port's source at commit ${commit}, with the fixes from the original [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) merged in, commit ${fixes}. Changes: a Simplified Chinese interface, keyboard settings, a new name and bundle identifier, and shaders recompiled for macOS 15. This is an unofficial build.
+          Mac port by [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit}), original by [Anshu Chimala](https://github.com/achimala/superdream). Built from the port's source at commit ${commit}, which includes the original [0.1.1-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.1-beta.1) and a later battle cursor fix, commit ${fixes}. Changes: a Simplified Chinese interface, keyboard settings, a battle menu that follows the keyboard, a new name and bundle identifier, and shaders recompiled for macOS 15. This is an unofficial build.
 
           ### New: Simplified Chinese
 
@@ -505,8 +515,14 @@ jobs:
 
           ### What is fixed
 
-          All of these fixes come from the original project.
+          Added in this Mac build:
 
+          - The battle menu shows where the keyboard is. Fight, Bag, Pokémon and Run stand two by two, and the one you select turns red.
+          - The left and right keys also choose between Yes and No.
+
+          From the original project:
+
+          - New trainer and townspeople models. Update the graphics pack once to see them.
           - Reopening the app after a crash no longer lets older progress overwrite a newer save.
           - Pokémon and Bag open in the first battle, and the 3D view no longer stops there.
           - A short network interruption no longer restarts the graphics download.
@@ -518,9 +534,9 @@ jobs:
           2. Download muzhi-handheld-mac.zip, unzip it and drag ${APP_NAME} into the Applications folder.
           3. The app has no paid Apple signature, so macOS blocks it the first time. Open System Settings, go to Privacy & Security, scroll down and click Open Anyway.
           4. No games are included. Click + and import a .gba file that you legally own. 3D works only with an unmodified English copy of Emerald (revision 0). Translated or patched copies play with the original graphics only.
-          5. The 3D graphics pack for Emerald is about 694 MB. The app downloads it from the original author's GitHub. Its Pokémon and trainers are placeholder models for now.
+          5. The 3D graphics pack for Emerald is about 978 MB. The app downloads it from the original author's GitHub. Its Pokémon and trainers are placeholder models made by the original author, not official models.
 
-          If you have an older version, quit it, drag the new one in and choose Replace. Your saves and graphics pack stay.
+          If you have an older version, quit it, drag the new one in and choose Replace. Your saves and graphics pack stay. Then update the graphics pack once: press and hold the cartridge, choose Enhancements, click Check for updates, then Download.
 
           You can try 3D without a game. Unzip sunseed-demo.zip, click + and choose Sunseed.gba, click Import from Files and choose Garden.prismpack, then click Play Enhanced.
 
