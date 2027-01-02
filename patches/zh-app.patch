@@ -526,7 +526,7 @@ index 46e7c4d919398280feea6f178698df364477f27c..d7c2b02d3072732c60bca84a55aded02
      }
    }
 diff --git a/ios/Console/Enhancements.swift b/ios/Console/Enhancements.swift
-index efc1b889970240ca1ecba2530111a64ea3a70419..321e8fbe4fa70666c8dc278c9930e7ec692565ca 100644
+index efc1b889970240ca1ecba2530111a64ea3a70419..6f1172c23834f1b6594b2dba6b6335d2cdd77dd4 100644
 --- a/ios/Console/Enhancements.swift
 +++ b/ios/Console/Enhancements.swift
 @@ -1,3 +1,4 @@
@@ -635,7 +635,7 @@ index efc1b889970240ca1ecba2530111a64ea3a70419..321e8fbe4fa70666c8dc278c9930e7ec
            .font(.subheadline).foregroundStyle(.secondary)
        }
        if let failure {
-@@ -321,21 +322,21 @@ struct Enhancements: View {
+@@ -321,27 +322,27 @@ struct Enhancements: View {
        } else {
          if let status {
            if active {
@@ -662,6 +662,13 @@ index efc1b889970240ca1ecba2530111a64ea3a70419..321e8fbe4fa70666c8dc278c9930e7ec
            }
          } else {
            if offer == nil,
+             let note = UserDefaults.standard.string(forKey: GraphicsUpdates.message(revision))
+           {
+-            Text(note).font(.subheadline)
++            Text(I18n.ui(note)).font(.subheadline)
+           }
+           if let catalogMessage { Text(catalogMessage).font(.subheadline).foregroundStyle(.secondary) }
+           if let pack = download ?? offer { downloadRow(pack) }
 @@ -349,14 +350,14 @@ struct Enhancements: View {
              Button {
                request = .manual
