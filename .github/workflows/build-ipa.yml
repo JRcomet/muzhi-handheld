@@ -17,9 +17,9 @@ on:
         required: true
         default: 牧之掌机
       ref:
-        description: 用原作者哪个版本的源码，想要最新修复就填 main
+        description: 用原作者哪个版本的源码，默认是官方 0.1.0-beta.1 用的那一版
         required: true
-        default: 75a489d1a09e9a377fee0a4e2d03c88d2d4a58b1
+        default: 952536ebd0419f8d5b17814e37f4750446da4d68
 
 permissions:
   contents: read
@@ -76,8 +76,8 @@ jobs:
           set -eu
           built="$RUNNER_TEMP/built"
           git rev-parse HEAD > "$built/commit.txt"
-          zip -qj "$built/licenses.zip" LICENSE LICENSING.md THIRD_PARTY_NOTICES.md DEPENDENCY_NOTICES.md LICENSES/*.txt notices/*.txt
-          git archive --format=zip -o "$built/source-superdream.zip" HEAD -- . ':(exclude)branding'
+          zip -qj "$built/licenses.zip" LICENSE LICENSING.md THIRD_PARTY_NOTICES.md DEPENDENCY_NOTICES.md DEPENDENCY_REBUILD.md LICENSES/*.txt notices/*.txt
+          git archive --format=zip -o "$built/source-superdream.zip" HEAD -- . ':(exclude)branding' ':(exclude)website'
           cp .local/core.tgz "$built/source-mgba.tgz"
           cp .local/draco/draco-*.tgz "$built/source-draco.tgz"
           # 原作者自带的原创小游戏，没有 ROM 也能先看 3D 效果
@@ -147,27 +147,75 @@ jobs:
 
           mv built/source-*.* built/sunseed-demo.zip assets/
           cat > notes.md <<EOF
+          English version below.
+
           iPhone 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
 
-          用 [superdream](https://github.com/achimala/superdream) 的源码编译，原作者 Anshu Chimala，版本 ${commit} 。改动只有名字、图标和包名，源码没动。这是非官方版本。
+          用 [superdream](https://github.com/achimala/superdream) 的源码编译，原作者 Anshu Chimala，版本 ${commit} ，和 [官方 0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) 是同一份源码。改动只有名字、图标和包名。这是非官方版本。
+
+          ## 这一版修了什么
+
+          这些修复都来自原作者的项目。
+
+          - App 闪退后重开，不会再用旧进度盖掉新存档。
+          - 第一场战斗里可以打开宝可梦和背包，3D 不会停住。
+          - 下载画质包时网络断一下会接着下，不用从头来。下载时屏幕保持常亮。
+          - 修了道具箱界面、草地、室内阴影、训练家卡片和触屏摇杆。
 
           ## 怎么装
 
           1. 手机要 iOS 18 以上。
           2. 下载 muzhi-handheld.ipa，在电脑上用 [iloader](https://github.com/nab138/iloader/releases) 2.4.9 或更新版本，配合你自己的 Apple ID 签名安装。
-          3. 免费 Apple ID 装的 App 7 天到期，到期重装一次。
-          4. 包里没有游戏，请导入你自己合法持有的 .gba。绿宝石的 3D 只支持没改过的英文版（revision 0），汉化版开不了 3D。没有游戏的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
-          5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家目前是占位模型。
+          3. 装好以后，在手机的设置 → 通用 → VPN 与设备管理里信任你的 Apple ID，再到设置 → 隐私与安全性里打开开发者模式，手机会重启一次。
+          4. 免费 Apple ID 装的 App 7 天到期，到期重装一次。别先删 App，删了存档会一起没。
+          5. 包里没有游戏，请导入你自己合法持有的 .gba。绿宝石的 3D 只支持没改过的英文版（revision 0），汉化版开不了 3D。没有游戏的话，用 sunseed-demo.zip 里的示例游戏也能看 3D 效果。
+          6. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载，下载时停在那个页面。里面的宝可梦和训练家目前是占位模型。
+
+          装过旧版的，直接盖着装，存档和画质包都会留下。装之前最好先导出一次存档。
 
           ## 实测
 
-          机型、系统版本、结果：发布前在这里填真实测试结果
+          这一版还没在真机上测，发布前在这里填机型、系统版本和结果
 
           ## 许可
 
           只能非商用，不能收费。绿宝石 3D 部分是 PolyForm Noncommercial 1.0.0，画质包是 CC BY-NC 4.0，其余见 .ipa 里的 Licenses 文件夹。对应的源码和依赖都在下面的附件里。
 
-          English: Unofficial, noncommercial build of superdream by Anshu Chimala. Renamed, source unchanged. Unsigned, iOS 18+. No ROM included.
+          ---
+
+          ## English
+
+          A GBA and GBC emulator for iPhone. Import an English copy of Pokémon Emerald to switch between the original screen and a 3D view.
+
+          Built from [superdream](https://github.com/achimala/superdream) by Anshu Chimala, at commit ${commit}, the same source as the [official 0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1). Only the name, icon and bundle identifier were changed. This is an unofficial build.
+
+          ### What is fixed
+
+          All of these fixes come from the original project.
+
+          - Reopening the app after a crash no longer lets older progress overwrite a newer save.
+          - Pokémon and Bag open in the first battle, and the 3D view no longer stops there.
+          - A short network interruption no longer restarts the graphics download. The screen stays on while it downloads.
+          - Fixes to item storage, tall grass, indoor shadows, the trainer card and the touch stick.
+
+          ### Install
+
+          1. You need an iPhone with iOS 18 or later.
+          2. Download muzhi-handheld.ipa. On a computer, use [iloader](https://github.com/nab138/iloader/releases) 2.4.9 or later to sign it with your own Apple ID and install it.
+          3. On the iPhone, open Settings, then General, then VPN & Device Management, and trust your Apple ID. Then open Settings, go to Privacy & Security and turn on Developer Mode. The phone restarts once.
+          4. With a free Apple ID the app expires after 7 days. Install it again over the old one. Do not delete the app first, because that deletes your saves too.
+          5. No games are included. Import a .gba file that you legally own. 3D works only with an unmodified English copy of Emerald (revision 0). Translated or patched copies play with the original graphics only. Without a game, you can still see 3D with the demo in sunseed-demo.zip.
+          6. The 3D graphics pack for Emerald is about 694 MB. The app downloads it from the original author's GitHub. Stay on that screen while it downloads. Its Pokémon and trainers are placeholder models for now.
+
+          If you have an older version, install this one over it. Your saves and graphics pack stay. Export your saves first to be safe.
+
+          ### What has been tested
+
+          This build has not been tested on a phone yet.
+
+          ### License
+
+          Noncommercial use only, not for sale. The Emerald 3D code is under PolyForm Noncommercial 1.0.0 and the graphics pack is under CC BY-NC 4.0. The Licenses folder inside the .ipa covers the rest. The matching source and dependencies are attached below.
           EOF
           (cd assets && sha256sum -- * > ../SHA256SUMS.txt)
           mv SHA256SUMS.txt assets/

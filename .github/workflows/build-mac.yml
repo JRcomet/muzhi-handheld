@@ -3,6 +3,7 @@
 # 原作：https://github.com/achimala/superdream ，原作者 Anshu Chimala
 # 放到你自己的公开仓库，路径必须是 .github/workflows/build-mac.yml
 #
+# 编译前会把原作者的新修复合进移植版，再加上 patches 里自己的改动。
 # 分三段：build 编译，test 实际启动并截图，draft 打包成发布页草稿。
 # 编译进度会缓存，出错后重跑只补没做完的部分。
 name: Build Mac app
@@ -18,6 +19,10 @@ on:
         description: 用 Mac 移植版哪个版本的源码
         required: true
         default: 69c68b7a20fecafb697f5f7338928248fa132fa4
+      fixes:
+        description: 把原作者哪个版本的修复合进来，默认是官方 0.1.0-beta.1 用的那一版
+        required: true
+        default: 952536ebd0419f8d5b17814e37f4750446da4d68
       also_macos_15:
         description: 也在 macOS 15 上测一次（这种机器可能要排很久）
         type: boolean
@@ -41,7 +46,28 @@ jobs:
         with:
           repository: huseinzol05/superdream-mac
           ref: ${{ inputs.ref }}
+          fetch-depth: 0
           persist-credentials: false
+
+      # 说明文件有冲突就用移植版的，代码有冲突就停下来，不硬合
+      - name: 合进原作者的修复
+        env:
+          FIXES: ${{ inputs.fixes }}
+        run: |
+          set -eu
+          git rev-parse HEAD > "$RUNNER_TEMP/commit.txt"
+          git fetch -q --no-tags https://github.com/achimala/superdream "$FIXES"
+          git rev-parse FETCH_HEAD > "$RUNNER_TEMP/fixes.txt"
+          git -c user.name=build -c user.email=build@localhost merge --no-commit --no-ff FETCH_HEAD || true
+          git rev-parse -q --verify MERGE_HEAD
+          for f in README.md FILE_LICENSES.json; do
+            if [ -n "$(git ls-files -u -- "$f")" ]; then
+              git checkout --ours -- "$f"
+              git add -- "$f"
+            fi
+          done
+          test -z "$(git ls-files -u)"
+          git diff --cached --stat HEAD -- ios
 
       # 自己加的功能放在 patches 文件夹，编译前打到源码上
       - name: 取回本仓库的改动
@@ -60,13 +86,12 @@ jobs:
       - name: 换成自己的名字，加上键位设置，附上许可证
         run: |
           set -eu
-          git rev-parse HEAD > "$RUNNER_TEMP/commit.txt"
           git apply --verbose mine/patches/mac-keys.patch
-          cp notices/*.txt LICENSES/
-          python3 - "$(cat "$RUNNER_TEMP/commit.txt")" <<'PY'
+          cp notices/*.txt DEPENDENCY_REBUILD.md LICENSES/
+          python3 - "$(cat "$RUNNER_TEMP/commit.txt")" "$(cat "$RUNNER_TEMP/fixes.txt")" <<'PY'
           import json, os, pathlib, re, sys
 
-          name, bundle, commit = os.environ["APP_NAME"], os.environ["BUNDLE_ID"], sys.argv[1]
+          name, bundle, commit, fixes = os.environ["APP_NAME"], os.environ["BUNDLE_ID"], sys.argv[1], sys.argv[2]
           assert 1 <= len(name) <= 30 and "superdream" not in name.lower()
           assert all(c.isalnum() or c in " .-_" for c in name)
           assert re.fullmatch(r"[A-Za-z][A-Za-z0-9.-]+", bundle)
@@ -88,6 +113,7 @@ jobs:
           pathlib.Path("LICENSES/NOTICE.txt").write_text(f"""{name} for Mac
 
           Built from https://github.com/huseinzol05/superdream-mac at commit {commit}
+          with the changes up to https://github.com/achimala/superdream at commit {fixes} merged in
           Mac port by huseinzol05. Original superdream by Anshu Chimala, https://github.com/achimala/superdream
           Changes: app name, bundle identifier, added notice files, Metal shaders recompiled for macOS 15, keyboard settings.
           Keyboard settings: https://github.com/{repo}/blob/{sha}/patches/mac-keys.patch
@@ -100,7 +126,9 @@ jobs:
           No game ROM is included.
           """, encoding="utf-8")
           PY
-          git diff --stat
+          git add -u
+          git add LICENSES
+          git diff --cached --stat HEAD -- ios
 
       - name: 编译
         run: |
@@ -109,6 +137,19 @@ jobs:
           xcrun swiftc --version
           command -v cmake || brew install cmake
           ./setup mac --output "$RUNNER_TEMP/app/MuzhiHandheld.app"
+
+      # 用原作者自己的测试确认修复在 Mac 版里有效。没过也先把 App 编完，结果看日志
+      - name: 测存档、战斗菜单和道具箱的修复
+        continue-on-error: true
+        run: |
+          set -u
+          saves=failed
+          menus=failed
+          python3 -B mine/tests/mac_saves.py && saves=passed
+          python3 -B -m unittest discover --verbose ios/Tests -p test_emerald.py && menus=passed
+          echo "RESULT saves: $saves"
+          echo "RESULT menus: $menus"
+          test "$saves" = passed && test "$menus" = passed
 
       - name: 存下编译进度
         if: ${{ always() }}
@@ -154,11 +195,12 @@ jobs:
           du -sh "$app"
           ditto "$app" "$RUNNER_TEMP/pack/${APP_NAME}.app"
           (cd "$RUNNER_TEMP/pack" && ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "$out/muzhi-handheld-mac.zip")
-          git archive --format=zip -o "$out/source-superdream-mac.zip" HEAD -- . ':(exclude)branding'
+          # 附上的就是实际编译用的源码，修复和自己的改动都已经合在里面
+          git archive --format=zip -o "$out/source-superdream-mac.zip" "$(git write-tree)" -- . ':(exclude)branding' ':(exclude)website'
           zip -qj "$out/source-superdream-mac.zip" mine/patches/mac-keys.patch
           cp .local/core.tgz "$out/source-mgba.tgz"
           cp .local/draco/draco-*.tgz "$out/source-draco.tgz"
-          cp "$RUNNER_TEMP/commit.txt" "$out/"
+          cp "$RUNNER_TEMP/commit.txt" "$RUNNER_TEMP/fixes.txt" "$out/"
           ./setup sample
           (cd .local/sample.*/ && zip -q "$out/sunseed-demo.zip" Sunseed.gba Garden.prismpack LICENSE)
           (cd .local/sample.*/game/Library && zip -qr "$RUNNER_TEMP/demo/demo-data.zip" "Application Support")
@@ -298,15 +340,29 @@ jobs:
           APP_NAME: ${{ inputs.app_name }}
           TESTED: ${{ inputs.also_macos_15 && 'macOS 15 和 macOS 26' || 'macOS 26' }}
           UNTESTED: ${{ !inputs.also_macos_15 && 'macOS 15 还没测。' || '' }}
+          TESTED_EN: ${{ inputs.also_macos_15 && 'macOS 15 and macOS 26' || 'macOS 26' }}
+          UNTESTED_EN: ${{ !inputs.also_macos_15 && 'macOS 15 has not been tested.' || '' }}
         run: |
           set -eu
           commit="$(cat built/commit.txt)"
+          fixes="$(cat built/fixes.txt)"
           mkdir assets
           mv built/*.zip built/*.tgz assets/
           cat > notes.md <<EOF
+          English version below.
+
           Mac 上的 GBA、GBC 模拟器，导入英文版绿宝石后可以实时切换 3D 画面。
 
-          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} 。改了名字和包名，附上许可证文件，着色器按 macOS 15 重新编译，加了键位设置。这是非官方版本。
+          Mac 移植作者 [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit})，原作者 [Anshu Chimala](https://github.com/achimala/superdream)。用移植版源码编译，版本 ${commit} ，合进了原作者 [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) 的修复，版本 ${fixes} 。改了名字和包名，附上许可证文件，着色器按 macOS 15 重新编译，加了键位设置。这是非官方版本。
+
+          ## 这一版修了什么
+
+          这些修复都来自原作者的项目。
+
+          - App 闪退后重开，不会再用旧进度盖掉新存档。
+          - 第一场战斗里可以打开宝可梦和背包，3D 不会停住。
+          - 下载画质包时网络断一下会接着下，不用从头来。
+          - 修了道具箱界面、草地、室内阴影和训练家卡片。
 
           ## 怎么装
 
@@ -315,6 +371,8 @@ jobs:
           3. 这个 App 没有苹果的付费签名，第一次打开会被系统拦住。到系统设置的隐私与安全性，在页面下方点仍要打开。
           4. 包里没有游戏，点加号导入你自己合法持有的 .gba。绿宝石的 3D 只支持没改过的英文版（revision 0），汉化版开不了 3D。
           5. 绿宝石的 3D 画质包约 694 MB，由 App 从原作者的 GitHub 下载。里面的宝可梦和训练家目前是占位模型。
+
+          装过旧版的，先退出旧版，拖进去选替换，存档和画质包都会留下。
 
           没有游戏也能先看 3D 效果：解压 sunseed-demo.zip，点加号选 Sunseed.gba，再点 Import from Files 选 Garden.prismpack，最后点 Play Enhanced。
 
@@ -335,17 +393,71 @@ jobs:
 
           ## 测到哪了
 
+          真机实测：这一版还没在真机上测，发布前在这里填机型、系统版本和结果
+
           自动测试：在云端的 ${TESTED} 上能启动，载入示例游戏 Sunseed 后没有闪退。${UNTESTED}
 
           Mac 移植作者说，绿宝石只测到搬进未白镇，后面的内容和战斗还没在 Mac 上测过，手柄也没测过。
-
-          真机实测：发布前在这里填机型、系统版本和结果
 
           ## 许可
 
           只能非商用，不能收费。绿宝石 3D 部分是 PolyForm Noncommercial 1.0.0，画质包是 CC BY-NC 4.0，其余见 App 包里的 Licenses 文件夹。对应的源码和依赖都在下面的附件里。
 
-          English: Unofficial, noncommercial Mac build of superdream. Original by Anshu Chimala, Mac port by huseinzol05. Renamed. Apple silicon, macOS 15+. No ROM included.
+          ---
+
+          ## English
+
+          A GBA and GBC emulator for Mac. Import an English copy of Pokémon Emerald to switch between the original screen and a 3D view.
+
+          Mac port by [huseinzol05](https://github.com/huseinzol05/superdream-mac/tree/${commit}), original by [Anshu Chimala](https://github.com/achimala/superdream). Built from the port's source at commit ${commit}, with the fixes from the original [0.1.0-beta.1](https://github.com/achimala/superdream/releases/tag/app-v0.1.0-beta.1) merged in, commit ${fixes}. Changes: new name and bundle identifier, license files added, shaders recompiled for macOS 15, keyboard settings added. This is an unofficial build.
+
+          ### What is fixed
+
+          All of these fixes come from the original project.
+
+          - Reopening the app after a crash no longer lets older progress overwrite a newer save.
+          - Pokémon and Bag open in the first battle, and the 3D view no longer stops there.
+          - A short network interruption no longer restarts the graphics download.
+          - Fixes to item storage, tall grass, indoor shadows and the trainer card.
+
+          ### Install
+
+          1. You need a Mac with Apple silicon and macOS 15 or later.
+          2. Download muzhi-handheld-mac.zip, unzip it and drag ${APP_NAME} into the Applications folder.
+          3. The app has no paid Apple signature, so macOS blocks it the first time. Open System Settings, go to Privacy & Security, scroll down and click Open Anyway.
+          4. No games are included. Click + and import a .gba file that you legally own. 3D works only with an unmodified English copy of Emerald (revision 0). Translated or patched copies play with the original graphics only.
+          5. The 3D graphics pack for Emerald is about 694 MB. The app downloads it from the original author's GitHub. Its Pokémon and trainers are placeholder models for now.
+
+          If you have an older version, quit it, drag the new one in and choose Replace. Your saves and graphics pack stay.
+
+          You can try 3D without a game. Unzip sunseed-demo.zip, click + and choose Sunseed.gba, click Import from Files and choose Garden.prismpack, then click Play Enhanced.
+
+          ### Controls
+
+          | Button | Default keys |
+          | --- | --- |
+          | Move | Arrow keys, or W A S D |
+          | A | X, J or Space |
+          | B | Z, K or left Shift |
+          | L, R | Q, E, or U, I |
+          | Start | Return |
+          | Select | Delete, 5 or right Shift |
+          | Switch between 3D and the original screen | Tab, in Emerald only |
+          | Back to the library | Esc |
+
+          To change a key, click the gear at the top right of the library, find Keyboard, click a key and press the new one.
+
+          ### What has been tested
+
+          This build has not been tested on a user's Mac yet.
+
+          In the cloud on ${TESTED_EN}, the app starts and the demo game runs without crashing. ${UNTESTED_EN}
+
+          The Mac port's author says Emerald has been tested only up to the arrival in Littleroot. Later parts, battles and controllers have not been tested on a Mac.
+
+          ### License
+
+          Noncommercial use only, not for sale. The Emerald 3D code is under PolyForm Noncommercial 1.0.0 and the graphics pack is under CC BY-NC 4.0. The Licenses folder inside the app covers the rest. The matching source and dependencies are attached below.
           EOF
           (cd assets && sha256sum -- * > ../SHA256SUMS.txt)
           mv SHA256SUMS.txt assets/
