@@ -282,7 +282,7 @@ jobs:
             osascript -l JavaScript -e '
               const app = Application("System Events").processes["MuzhiHandheld"];
               const seen = new Set();
-              for (const e of app.windows[0].entireContents()) {
+              for (const w of app.windows()) for (const e of w.entireContents()) {
                 for (const read of [() => e.title(), () => e.description(), () => e.value()]) {
                   try { const t = read(); if (typeof t === "string" && t.trim()) seen.add(t.trim()); } catch (_) {}
                 }
@@ -293,7 +293,7 @@ jobs:
             osascript -l JavaScript -e '
               function run(names) {
                 const app = Application("System Events").processes["MuzhiHandheld"];
-                for (const e of app.windows[0].entireContents()) {
+                for (const w of app.windows()) for (const e of w.entireContents()) {
                   for (const read of [() => e.description(), () => e.title()]) {
                     try { if (names.includes(read())) { e.click(); return "pressed " + read(); } } catch (_) {}
                   }
@@ -335,21 +335,28 @@ jobs:
           pkill -x MuzhiHandheld
           sleep 3
 
-          # 中文界面：打开设置和游戏的菜单，截图并记下文字。这里闪退也算没过
+          # 中文界面：App 一打开就回到上次的游戏，先按 Esc 回游戏库，再打开设置、游戏菜单和 3D 画面那一页
           open -n "$test_app" --args -AppleLanguages "(zh-Hans)"
           sleep 15
           front
+          key 53
+          sleep 6
+          shot 5-library
           words library
-          press Settings
+          press 设置
           sleep 4
-          shot 5-settings
+          shot 6-settings
           words settings
-          press 完成 Done
+          press 完成
           sleep 3
           key 46
           sleep 4
-          shot 6-game-menu
+          shot 7-game-menu
           words game-menu
+          press "3D 画面"
+          sleep 5
+          shot 8-enhancements
+          words enhancements
           alive chinese-screens
           pkill -x MuzhiHandheld
           find "$HOME/Library/Logs/DiagnosticReports" -iname '*MuzhiHandheld*' -print -exec head -c 4000 {} \;
