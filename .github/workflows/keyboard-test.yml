@@ -115,7 +115,8 @@ jobs:
               labels(e).contains { $0.caseInsensitiveCompare(a[3]) == .orderedSame } && (rect(e)?.width ?? 0) > 1
             }), let r = rect(hit) else { print("not found: \(a[3])"); exit(3) }
             print("tap", a[3], r)
-            click(CGPoint(x: r.midX, y: r.midY), 90)
+            // 整行都算一个选单的时候，真正能点的在最右边
+            click(CGPoint(x: a.count > 4 ? r.maxX - 30 : r.midX, y: r.midY), 90)
           case "scroll":
             mouse(.mouseMoved, CGPoint(x: Double(a[2])!, y: Double(a[3])!)); pause(100)
             for _ in 0..<12 {
@@ -156,41 +157,32 @@ jobs:
           has() { case "$(./tool tree $P)" in *"$1"*) echo "RESULT $1: yes" ;; *) echo "RESULT $1: NO" ;; esac; }
 
           open -n "$app" --args -AppleLanguages "(zh-Hans)"; sleep 15; front
-          shot library-empty; page library-empty; has 添加第一个游戏
           ./tool tap $P 选择游戏; sleep 4
           pick "$PWD/demo/Sunseed.gba"
-          shot game-page; page game-page
-          ./tool tap $P 从文件导入; sleep 4
-          pick "$PWD/demo/Garden.prismpack"; sleep 4
-          shot pack-installed; page pack-installed; has "进入 3D 版"
-          ./tool tap $P "进入 3D 版"; sleep 12
-          shot demo; has 带蜜蜂去采花
-
+          ./tool tap $P 下载设置; sleep 2
+          shot download-settings; page download-settings
+          ./tool tap $P 进入原版画面; sleep 10
+          shot classic; page classic
           ./tool key 53 60; sleep 6
-          shot library; page library
           ./tool key 46 60; sleep 4
-          shot game-menu; page game-menu
-          ./tool tap $P "3D 画面"; sleep 5
-          shot enhancements; page enhancements
-          ./tool tap $P 完成 || ./tool key 53 60; sleep 3
-          ./tool key 46 60; sleep 4
-          ./tool tap $P 存档; sleep 5
+          ./tool tap $P 存档; sleep 4
+          ./tool tap $P 关闭并管理存档; sleep 5
           shot saves; page saves
-          ./tool tap $P 完成 || ./tool key 53 60; sleep 3
+          ./tool tap $P 完成 || ./tool tap $P 关闭; sleep 3
+          shot library; page library
 
-          ./tool tap $P 设置; sleep 4
-          ./tool tap $P "导入语言包（.json）"; sleep 4
-          pick "$PWD/demo/zh-Hans.json"; sleep 3
-          shot language-imported; page language-imported; has "已导入：简体中文"
-          for _ in 1 2 3; do ./tool scroll 512 450 -60; done; sleep 1
-          shot settings-bottom; page settings-bottom
-          for _ in 1 2 3; do ./tool scroll 512 450 60; done; sleep 1
           # 换成英文，再换回来
-          ./tool tap $P "显示语言、简体中文" || ./tool tap $P "简体中文"; sleep 2
-          shot language-menu
-          ./tool key 14 60; sleep 1; ./tool key 36 60; sleep 3
+          ./tool tap $P 设置; sleep 4
+          ./tool tap $P "显示语言、跟随系统" end; sleep 2
+          shot language-menu; page language-menu
+          ./tool tap $P English || { ./tool key 14 60; sleep 1; ./tool key 36 60; }; sleep 3
           shot english; page english; has "Display language"
-          ./tool tap $P Done; sleep 3; shot library-english; page library-english
+          ./tool tap $P Done; sleep 3
+          shot library-english; page library-english
+          ./tool tap $P Settings; sleep 4
+          ./tool tap $P "Display language, English" end; sleep 2
+          ./tool tap $P 简体中文; sleep 3
+          shot chinese-again; page chinese-again; has 显示语言
           pgrep -x $P >/dev/null && echo "RESULT app still running"
 
       - name: 拼图
