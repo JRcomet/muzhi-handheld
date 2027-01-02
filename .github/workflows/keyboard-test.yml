@@ -37,13 +37,14 @@ jobs:
 
           /// Test only. Draws the real battle menu without a game file.
           public final class BattlePreview: UIViewController {
-            private let hud = EncounterHUD()
+            private lazy var hud = EncounterHUD()
             private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PREVIEW_OUT"] ?? NSTemporaryDirectory())
             private var log = ""
             private var started = false
 
             public override func viewDidLoad() {
               super.viewDidLoad()
+              EmeraldGeneration.beginSession(in: FileManager.default.temporaryDirectory.appendingPathComponent("none"))
               view.backgroundColor = UIColor(red: 0.36, green: 0.52, blue: 0.24, alpha: 1)
               hud.revert = {}
               view.addSubview(hud)
@@ -109,6 +110,47 @@ jobs:
               e.mode = 4
               e.duel.choices = false
               log += "commands: right \(e.input(Pad(keys: 16))) left \(e.input(Pad(keys: 32))) down \(e.input(Pad(keys: 128)))\n"
+              // The level-up card, with a press every 0.7 s as in the recording.
+              func card(_ totals: Bool) -> Duel.Growth? {
+                var f = BattleFrame()
+                f.parties.0.count = 1
+                withUnsafeMutableBytes(of: &f.parties.0.slots) { raw in
+                  raw.withMemoryRebound(to: BattleMon.self) { mons in
+                    mons[0].level = 6
+                    withUnsafeMutableBytes(of: &mons[0].nickname) { name in
+                      for (i, b) in "TORCHIC".utf8.enumerated() { name[i] = b }
+                    }
+                  }
+                }
+                f.levelBox.ready = true
+                f.levelBox.slot = 0
+                f.levelBox.step = totals ? 8 : 4
+                f.levelBox.before = (20, 13, 10, 9, 13, 10)
+                f.levelBox.after = (22, 14, 11, 9, 15, 12)
+                return Duel.Growth(f)
+              }
+              e.mode = 3
+              e.caption = "TORCHIC grew to LV. 6!"
+              for totals in [false, true] {
+                e.duel.growth = card(totals)
+                log += "card \(totals ? "totals" : "gains"): \(e.duel.growth.map { "\($0.name) \($0.level) \($0.values)" } ?? "none")"
+                var open = true, shown = 0
+                var before = false
+                while open, shown < 400 {
+                  e.gate.sample(e.duel.growth)
+                  let pressed = shown % 42 < 5
+                  let sent = e.input(Pad(keys: pressed ? 1 : 0))
+                  if shown == 20 || shown == 70 {
+                    hud.update(e)
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    save("4-card-\(totals ? "totals" : "gains")-\(shown)")
+                  }
+                  if sent == 1, !before { open = false }
+                  before = sent == 1
+                  shown += 1
+                }
+                log += ", closed after \(shown) frames\n"
+              }
               try? log.write(to: out.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
               exit(0)
             }
@@ -120,6 +162,10 @@ jobs:
           names = p.read_text().splitlines()
           bisect.insort(names, "BattlePreview.swift")
           p.write_text("\n".join(names) + "\n")
+          p = pathlib.Path("ios/Packages/Emerald/Sources/Encounter.swift")
+          t = p.read_text()
+          assert t.count("private var gate = GrowthGate()") == 1
+          p.write_text(t.replace("private var gate = GrowthGate()", "var gate = GrowthGate()"))
           p = pathlib.Path("ios/Console/Main.swift")
           t = p.read_text()
           a = "    ConsoleController(packages: installed, downloads: published)\n"
